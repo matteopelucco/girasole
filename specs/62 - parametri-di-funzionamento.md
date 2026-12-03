@@ -18,7 +18,9 @@ oggi salvato nel database, descritto in
 [64 - calendario-eventi.md](64%20-%20calendario-eventi.md). La terza è
 "Prezzi" (issue #396): i prezzi predefiniti dell'asilo, usati solo per
 compilare i costi di un bambino nuovo (vedi sotto e
-[55 - costi-bambino.md](55%20-%20costi-bambino.md)).
+[55 - costi-bambino.md](55%20-%20costi-bambino.md)); dalla feature "quota di
+iscrizione" (issue #444) contiene anche la quota di iscrizione annuale, che
+invece non si copia nei costi del bambino (ISC-01..ISC-03).
 
 ## Scenario: "Parametri di funzionamento" compare nel menu sotto "Impostazioni", solo per l'admin
 Dato che sono autenticato come admin
@@ -98,22 +100,26 @@ dei tentativi, sblocco solo nello stato della pagina).
 
 ## Sezione "Prezzi"
 Sta sotto "Calendario Google" e sopra "Parametri delle funzionalità".
-Contiene otto prezzi in euro: retta Materna, retta Primavera, buono pasto,
+Contiene nove prezzi in euro: retta Materna, retta Primavera, buono pasto,
 marca da bollo, abbonamento pre-asilo, abbonamento post-asilo, gettone
-pre-asilo, gettone post-asilo. Valori iniziali: 160, 200, 6, 2, 70, 70, 7, 7.
+pre-asilo, gettone post-asilo e quota di iscrizione. Valori iniziali: 160,
+200, 6, 2, 70, 70, 7, 7, 112. Gli otto prezzi "ordinari" servono per i bambini
+nuovi; la quota di iscrizione è diversa (vedi ISC-01..ISC-03).
 
-## Scenario: l'admin vede la sezione "Prezzi" con gli otto campi
+## Scenario: l'admin vede la sezione "Prezzi" con i nove campi
 **ID PRZ-01**
 Dato che sono autenticato come admin e la sezione non è mai stata modificata
 Quando apro `/admin/parametri-funzionamento`
 Allora vedo la sezione "Prezzi" con una breve descrizione che dice che i
-valori servono solo per i bambini nuovi e non cambiano quelli esistenti
-E vedo otto campi con etichetta: "Retta Materna (€)" 160,00, "Retta
+valori (tranne la quota di iscrizione) servono solo per i bambini nuovi e non
+cambiano quelli esistenti
+E vedo nove campi con etichetta: "Retta Materna (€)" 160,00, "Retta
 Primavera (€)" 200,00, "Buono pasto (€)" 6,00, "Marca da bollo (€)" 2,00,
 "Abbonamento pre-asilo (€)" 70,00, "Abbonamento post-asilo (€)" 70,00,
-"Gettone pre-asilo (€)" 7,00, "Gettone post-asilo (€)" 7,00
+"Gettone pre-asilo (€)" 7,00, "Gettone post-asilo (€)" 7,00, "Quota di
+iscrizione (€)" 112,00
 E vedo il pulsante "Salva prezzi"
-E tutti gli otto campi sono sempre valorizzati (la migration crea la riga già
+E tutti i nove campi sono sempre valorizzati (la migration crea la riga già
 compilata): non esiste uno stato "prezzo non impostato"
 E la pagina non ha violazioni di accessibilità gravi
 
@@ -149,7 +155,7 @@ E "0" e "9999,99" sono invece valori accettati
 **ID PRZ-05**
 Dato che modifico tre prezzi e uno di loro non è valido
 Quando premo "Salva prezzi"
-Allora nessuno degli otto prezzi viene salvato (neanche i due validi)
+Allora nessuno dei nove prezzi viene salvato (neanche i due validi)
 E i campi mantengono quanto ho scritto, con l'errore sul campo sbagliato,
 così posso correggerlo senza riscrivere tutto
 
@@ -215,12 +221,63 @@ E con valori uguali o gettone minore non compare nessun avviso
 E vale lo stesso per il post-asilo, in modo indipendente
 E l'avviso si aggiorna mentre scrivo e non blocca "Salva prezzi"
 
+## Scenario: la quota di iscrizione ha il valore iniziale 112 e accetta 0
+**ID ISC-01**
+Dato che sono admin sulla pagina "Parametri di funzionamento" e la quota non è
+mai stata modificata
+Quando guardo il campo "Quota di iscrizione (€)"
+Allora vale 112,00 (importo comprensivo di marca da bollo) e accanto o sotto il
+campo leggo che è un importo annuale uguale per tutti i bambini e che 0 significa
+"nessuna quota di iscrizione"
+E se scrivo "0" e premo "Salva prezzi" il valore è accettato e dopo il
+ricaricamento il campo mostra 0,00
+E vale come ogni altro prezzo: da 0 a 9999,99, massimo due decimali, virgola o
+punto, salvataggio tutto o niente e controllo di concorrenza (PRZ-03..PRZ-05,
+PRZ-09)
+
+## Scenario: la quota di iscrizione vuota o non valida è rifiutata
+**ID ISC-02**
+Dato che sono admin sulla pagina "Parametri di funzionamento"
+Quando svuoto "Quota di iscrizione (€)" (oppure scrivo "abc", "-1", "6,555",
+"10000") e premo "Salva prezzi"
+Allora vedo sul campo l'errore "Inserisci un importo tra 0 e 9999,99 con al
+massimo due decimali" e nessun prezzo viene salvato
+E il valore vuoto non viene mai trasformato in 0: "vuoto" e "0" sono due cose
+diverse ("vuoto" è un errore, "0" è "nessuna quota")
+
+## Scenario: la quota di iscrizione non viene copiata nella scheda del bambino
+**ID ISC-03**
+Dato che in "Prezzi" la quota di iscrizione è 112,00
+Quando l'admin crea un bambino (PRZ-07) oppure apre la scheda Costi di un
+bambino (specs/55)
+Allora la riga dei costi e la scheda non contengono nessuna quota di iscrizione
+E la quota è letta ogni volta da "Prezzi" (parametro unico) nel momento in cui
+serve: apertura di "Pagamenti bambino", invio di una comunicazione retta,
+tabella "Rette"
+E cambiare la quota non cambia le quote già registrate (l'importo atteso è
+salvato alla registrazione, ISC-15 in specs/60)
+
 ## Regole
 - Sezione "Prezzi" (issue #396): una sola riga nel database (tabella a riga
   unica), con RLS e GRANT solo per l'admin, creata già con i valori
-  iniziali dalla migration. Gli otto prezzi sono obbligatori, tra 0 e
+  iniziali dalla migration. I nove prezzi sono obbligatori, tra 0 e
   9999,99 con al massimo due decimali; formato come in specs/55
   (virgola o punto, niente migliaia, niente "€").
+- Quota di iscrizione (issue #440, parte di #444): nuova colonna
+  `quota_iscrizione numeric(6,2) not null check (between 0 and 9999.99)` di
+  `prezzi_predefiniti`, con il valore 112 scritto dalla migration alla riga
+  esistente (nessun valore predefinito nel codice). Come per gli altri prezzi
+  (0067) il database non ammette il vuoto: "vuoto = errore" significa che il
+  form lo rifiuta (ISC-02) e che la regola "prezzi mancanti" di specs/07
+  (ISC-04) tratta comunque un valore nullo o una riga assente come
+  mancante. 0 è un valore valido: nessuna quota applicata. Etichetta:
+  "Quota di iscrizione (€)". Nuova migration (numero successivo): colonna,
+  aggiornamento della riga, e nessuna nuova tabella (la RLS e i GRANT della
+  tabella restano quelli di PRZ-10, la riga resta una).
+- Maestra, assistente e genitore non leggono mai la quota in "Prezzi" (PRZ-02,
+  PRZ-10). Le funzioni che devono conoscerla per il loro lavoro (promemoria
+  nella mail, indicatore in "Rette", riga in "Pagamenti bambino") sono tutte
+  riservate all'admin e la leggono con la sua sessione.
 - I prezzi di questa sezione si usano solo alla creazione di un bambino
   (PRZ-07) e come proposta precompilata nella scheda Costi (COS-02): non
   entrano in rette, comunicazioni o calcoli, salvo un caso: nella tabella
@@ -233,7 +290,7 @@ E l'avviso si aggiorna mentre scrivo e non blocca "Salva prezzi"
 - L'allarme per prezzi mancanti e sezioni senza tipo (#397) è in
   [07 - allarmi.md](07%20-%20allarmi.md).
 - I gettoni di "Prezzi" si copiano nei costi del bambino come gli altri
-  prezzi (#398, COS-12 in specs/55).
+  prezzi (#398, COS-12 in specs/55); la quota di iscrizione no (ISC-03).
 - Fuori ambito: uso del gettone nelle presenze e nelle rette (#399-#400);
   storicizzazione.
 - La sezione "Parametri delle funzionalità" (componente

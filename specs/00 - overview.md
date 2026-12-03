@@ -114,7 +114,9 @@ della maestra, `5x` amministrazione.
 - [56 - comunicazione-retta-mensile.md](56%20-%20comunicazione-retta-mensile.md) —
   voce di menu "Rette": tabella di revisione mensile con gli importi
   calcolati, invio delle email di promemoria ai genitori e template
-  configurabile
+  configurabile; promemoria della quota di iscrizione nella mail
+  (`{{promemoria_iscrizione}}`) e indicatore "Iscrizione da pagare" in "Rette"
+  (ISC-23..36)
 - [57 - reset-giornata.md](57%20-%20reset-giornata.md) — voce di menu
   "Impostazioni" (pagina indice admin, in fondo al menu, con le sottosezioni sotto) e
   azione "Reset giornata": l'admin elimina tutte le presenze e i pasti di una
@@ -128,14 +130,16 @@ della maestra, `5x` amministrazione.
   marcare il bonifico di una comunicazione come corretto o con importo
   diverso, da "Pagamenti bambino" (in "Rette" solo lo stato, con link
   "Verifica"); un importo diverso genera un credito/debito sulla retta di
-  un mese scelto
+  un mese scelto; stesse azioni per la quota di iscrizione annuale
+  (ISC-16..22), ma senza credito/debito automatico
 - [60 - pagamenti-bambino.md](60%20-%20pagamenti-bambino.md) — voce di menu
   "Pagamenti bambino" (gruppo "Pagamenti", insieme a "Rette"): vista admin, per
   bambino, dei mesi dell'anno scolastico (settembre-giugno) con l'importo
   richiesto con la mail delle rette scomposto nelle sue voci, correggibili con
   "Modifica importi" (con storico, senza nuova mail); per ogni mese comunicato,
   verifica del bonifico (59) e nota privata con "Salva" (max 500 caratteri,
-  PAG-16..22)
+  PAG-16..22); in cima, riga della quota di iscrizione annuale (ISC-07..15, 37)
+  con totale annuo che la include
 - [61 - email-pasti-rojac.md](61%20-%20email-pasti-rojac.md) — nel Report mensile,
   l'admin invia a Rojac (con l'asilo in CC) la mail di riepilogo del mese: pasti
   bambini comunicati + pasti insegnanti (2 per ogni giorno di scuola), con
@@ -145,8 +149,9 @@ della maestra, `5x` amministrazione.
   pagina con titolo e breve descrizione, pronta a ospitare le sezioni future;
   prima sezione "Variabili d'ambiente" (sola lettura, valori nascosti finché
   l'admin non reinserisce la propria password); sezione "Calendario Google"
-  (indirizzo iCal segreto, vedi 64); sezione "Prezzi" (otto prezzi
-  predefiniti, usati solo per i bambini nuovi, PRZ-01..10)
+  (indirizzo iCal segreto, vedi 64); sezione "Prezzi" (nove prezzi:
+  otto predefiniti usati solo per i bambini nuovi, PRZ-01..11, più la quota di
+  iscrizione annuale, ISC-01..03)
 - [63 - cron-job.md](63%20-%20cron-job.md) — voce di menu "Azioni" sotto
   "Impostazioni" (solo admin), con due schede: "Cron Job" (lanci dei job pianificati, report notturno e
   riepilogo allarmi, raggruppati per job, con data e ora, esito OK/KO ed
