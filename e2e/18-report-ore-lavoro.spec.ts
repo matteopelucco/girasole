@@ -542,7 +542,12 @@ test.describe('18 — Report ore di lavoro', () => {
       const scarica = page.getByRole('link', { name: 'Scarica PDF' });
       await expect(scarica).toBeVisible();
       expect((await scarica.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // Il download non è una navigazione: la barra di caricamento globale non
+      // deve partire (resterebbe accesa all'infinito, specs/01).
+      await expect(page.locator('body')).toHaveAttribute('data-barra-caricamento-pronta', 'true');
       const [downloadSingolo] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), scarica.click()]);
+      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+      await expect(page.getByRole('status', { name: 'Caricamento in corso' })).toHaveCount(0);
       expect(downloadSingolo.suggestedFilename()).toMatch(/^ore-lavoro-[0-9]{4}-[0-9]{2}-[a-z0-9-]+[.]pdf$/);
       const pezziSingolo: Buffer[] = [];
       for await (const pezzo of await downloadSingolo.createReadStream()) pezziSingolo.push(pezzo as Buffer);
