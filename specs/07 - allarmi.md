@@ -379,7 +379,8 @@ non lo vedono mai
 
 ## Scenario: prezzi non completi o sezioni senza tipo — allarme per l'admin nella pagina Allarmi
 Dato che sono autenticato come admin
-E almeno una di queste condizioni è vera: uno degli otto prezzi di "Prezzi"
+E almeno una di queste condizioni è vera: uno dei nove prezzi di "Prezzi"
+(compresa la "Quota di iscrizione", ISC-04)
 ([62 - parametri-di-funzionamento.md](62%20-%20parametri-di-funzionamento.md))
 è mancante (valore nullo o riga dei prezzi assente), oppure esiste almeno una
 sezione attiva senza tipo (Materna o Primavera, vedi PRZ-08 e COS-03 in
@@ -396,7 +397,7 @@ mancanti
 
 ## Scenario: sezioni senza tipo — l'allarme scatta anche con tutti i prezzi impostati
 Dato che sono autenticato come admin
-E tutti gli otto prezzi sono impostati (è il caso normale: dopo la migration
+E tutti i nove prezzi sono impostati (è il caso normale: dopo la migration
 i prezzi sono sempre valorizzati)
 E esiste almeno una sezione attiva senza tipo (le sezioni esistenti prima di
 questa funzione restano senza tipo)
@@ -420,8 +421,44 @@ Dato che la funzione che valuta i prezzi riceve un prezzo nullo, oppure
 nessuna riga di prezzi
 Quando calcola l'esito
 Allora i prezzi nulli sono elencati come mancanti
-E se la riga manca del tutto sono elencati tutti e otto
-E un prezzo pari a 0 è un valore valido e non è mancante
+E se la riga manca del tutto sono elencati tutti e nove
+E un prezzo pari a 0 è un valore valido e non è mancante (per la quota di
+iscrizione 0 vuol dire "nessuna quota", ISC-05)
+
+## Scenario: quota di iscrizione mancante — nell'allarme prezzi con il link a "Prezzi"
+**ID ISC-04**
+Dato che sono autenticato come admin
+E la "Quota di iscrizione" della riga dei prezzi è mancante (valore nullo o
+riga assente: in pratica non può accadere dal form, ma la regola la tratta
+come errore applicativo, come gli altri prezzi, issue #397)
+Quando apro la pagina "Allarmi" o la dashboard
+Allora l'allarme "Prezzi o tipi di sezione da completare" elenca "Quota di
+iscrizione" tra i prezzi mancanti, con il link alla sezione "Prezzi" di
+`/admin/parametri-funzionamento`
+E lo stesso stile e lo stesso meccanismo degli altri prezzi: una sola voce,
+conta 1 nella campanella, solo admin
+E finché la quota è mancante, "Pagamenti bambino" non mostra la riga della
+quota (ISC-09, specs/60), la mail non contiene il promemoria e "Rette" non
+mostra l'indicatore (specs/56): non si inventa nessun importo, e l'invio delle
+comunicazioni non viene bloccato
+
+## Scenario: quota di iscrizione a 0 non è un errore
+**ID ISC-05**
+Dato che la quota di iscrizione in "Prezzi" è 0
+Quando apro la pagina "Allarmi" o la dashboard
+Allora la quota non compare tra i prezzi mancanti e l'allarme non scatta per
+lei
+E nessun'altra parte dell'app chiede o ricorda la quota (ISC-08, specs/60;
+ISC-25, ISC-35 in specs/56)
+
+## Scenario: quota di iscrizione mancante — voce nell'email giornaliera dei controlli
+**ID ISC-06**
+Dato che il job pianificato gira e la quota di iscrizione è mancante
+Quando viene costruito il riepilogo
+Allora il controllo "Prezzi e tipi di sezione" è "da sistemare", elenca "Quota
+di iscrizione" tra i prezzi mancanti e fa scattare l'email, come per ogni altro
+prezzo mancante (stessa regola, nessuna riga in `allarmi_inviati`)
+E con la quota valorizzata (anche a 0) il controllo non dipende da lei
 
 ## Scenario: prezzi non completi o sezioni senza tipo — voce nell'email giornaliera dei controlli
 Dato che il job pianificato gira (vedi gli scenari sull'email di riepilogo)
@@ -618,8 +655,9 @@ E il genitore non ha la campanella e non vede nulla di tutto questo
   non accetta valori vuoti, quindi in pratica l'allarme scatta per le sezioni
   senza tipo (le sezioni esistenti restano senza tipo); la funzione tratta
   comunque null e riga mancante come mancanti, per non perdere l'allarme in
-  silenzio. Un prezzo 0 è valido. L'allarme è una sola voce, con una riga
-  per ogni elemento mancante, conta 1 nella campanella ed è solo per
+  silenzio. Con la quota di iscrizione (#440) i prezzi sono nove: il nome da
+  mostrare è "Quota di iscrizione". Un prezzo 0 è valido. L'allarme è una
+  sola voce, con una riga per ogni elemento mancante, conta 1 nella campanella ed è solo per
   l'admin (lettura con la sessione dell'admin, RLS di PRZ-10: nessun dato
   letto per gli altri ruoli). Banner, pagina "Allarmi" e riga nel form
   prendono la voce dallo stesso elenco di `caricaAllarmiCorrenti`; il cron

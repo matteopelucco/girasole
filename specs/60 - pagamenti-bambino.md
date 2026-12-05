@@ -25,6 +25,9 @@ riassume comunicazione e bonifico; tutte le azioni del mese (modifica degli
 importi e storico, annullo dell'invio, verifica del bonifico, nota privata)
 stanno in una finestra che si apre dal pulsante "Gestisci" della riga.
 
+In cima alla tabella, sopra i mesi, c'è la riga della quota di iscrizione
+annuale (ISC-07..ISC-15, sezione "Quota di iscrizione" più sotto).
+
 ## Scenario: il menu raggruppa "Rette" e "Pagamenti bambino" sotto "Pagamenti"
 Dato che sono autenticato come admin
 Quando guardo il menu laterale
@@ -96,7 +99,8 @@ Dato che per il bambino scelto sono state inviate una o più comunicazioni
 nell'anno scolastico mostrato
 Quando guardo il fondo della tabella
 Allora vedo il "Totale richiesto" dell'anno, somma dei totali dei mesi
-comunicati, ben visibile
+comunicati e, se c'è, della quota di iscrizione dell'anno (ISC-11), ben
+visibile
 
 ## Scenario: navigare all'anno scolastico precedente e successivo
 Dato che ho scelto un bambino
@@ -114,8 +118,8 @@ Allora nella tabella non trovo nessun campo da compilare, nessuna nota da
 scrivere e nessun pulsante di modifica, di verifica del bonifico, di invio o
 di annullamento della comunicazione
 E i soli controlli della pagina sono il selettore del bambino con "Mostra",
-le frecce degli anni scolastici e, per ogni mese comunicato, il pulsante
-"Gestisci"
+le frecce degli anni scolastici e, per ogni mese comunicato e per la riga
+della quota di iscrizione (ISC-07), il pulsante "Gestisci"
 
 ## Scenario: ogni mese comunicato ha uno stato del pagamento
 **ID PAG-25**
@@ -374,6 +378,150 @@ E le voci a zero sono meno evidenti di quelle con un importo
 E su uno schermo stretto (360 pixel) la tabella scorre dentro il suo riquadro e
 la pagina resta accessibile
 
+## Quota di iscrizione
+Sopra i mesi, nella stessa tabella, una riga per l'anno scolastico mostrato:
+"Quota di iscrizione 2026/2027" (issue #441, parte di #444). La quota è un
+bonifico singolo, separato dalle rette mensili: per questo non entra mai nel
+totale di un mese né nella mail delle rette, ma entra nel totale complessivo
+dell'anno. Prezzo e regole generali: ISC-01..ISC-03 in
+[62 - parametri-di-funzionamento.md](62%20-%20parametri-di-funzionamento.md);
+azioni (corretta, importo diverso, annullo, nota) in
+[59 - verifica-bonifico-retta.md](59%20-%20verifica-bonifico-retta.md),
+ISC-16..ISC-22; promemoria nella mail e indicatore in "Rette" in
+[56 - comunicazione-retta-mensile.md](56%20-%20comunicazione-retta-mensile.md).
+
+## Scenario: la riga della quota compare sopra settembre con importo e stato
+**ID ISC-07**
+Dato che la quota di iscrizione in "Prezzi" è maggiore di 0 (es. 112,00)
+E ho scelto un bambino attivo e l'anno scolastico di riferimento (es. 2026/2027)
+E per quel bambino e quell'anno la quota non è mai stata registrata
+Quando guardo la tabella
+Allora sopra la riga di settembre vedo la riga "Quota di iscrizione 2026/2027"
+con l'importo "112,00 €" (il prezzo attuale di "Prezzi") e lo stato "Da
+verificare"
+E la riga ha il pulsante "Gestisci" (ISC-10) e una breve scritta che dice che è
+un bonifico separato, non compreso nelle rette mensili
+E la riga non ha le voci dei mesi (retta, pasti, gettoni...), che restano vuote
+E la tabella non scorre in orizzontale su desktop e su telefono la riga si
+legge dentro il riquadro come le altre (PAG-23)
+E la pagina non ha violazioni di accessibilità gravi
+
+## Scenario: con quota 0 la riga non compare e nulla cambia
+**ID ISC-08**
+Dato che la quota di iscrizione in "Prezzi" è 0
+E per il bambino scelto non c'è nessuna quota registrata per quell'anno
+Quando apro "Pagamenti bambino"
+Allora non vedo la riga della quota e il "Totale richiesto" dell'anno è la sola
+somma dei mesi comunicati, come prima di questa funzione
+E non vedo nessun avviso né messaggio sulla quota
+
+## Scenario: con la quota non impostata la riga non compare e un avviso rimanda a "Prezzi"
+**ID ISC-09**
+Dato che la quota di iscrizione in "Prezzi" è mancante (valore nullo o riga
+assente, ISC-04 in specs/07) e per il bambino e l'anno non c'è nessuna quota
+registrata
+Quando apro "Pagamenti bambino"
+Allora al posto della riga vedo una breve scritta "Quota di iscrizione non
+impostata" con un link alla sezione "Prezzi"
+E il totale dell'anno non la include
+E se una quota era già stata registrata, la sua riga compare normalmente (ISC-14)
+
+## Scenario: «Gestisci» sulla riga della quota apre la finestra con le azioni
+**ID ISC-10**
+Dato che sono sulla riga "Quota di iscrizione <anno>"
+Quando premo "Gestisci"
+Allora si apre la finestra "Quota di iscrizione di <bambino>, <anno>" con, in
+ordine: il riepilogo (importo atteso, stato; se registrata: data e ora e
+nome di chi l'ha registrata), la sezione "Bonifico" (stato e azioni di
+specs/59, ISC-16..ISC-19) e la sezione "Nota" (nota privata, ISC-20)
+E non ci sono né "Modifica importi" né "Annulla invio": la quota non ha una
+comunicazione propria
+E la finestra si comporta come quella dei mesi: dopo un'azione resta aperta e
+mostra i dati aggiornati, Esc o "Chiudi" la chiude e il focus torna su
+"Gestisci", il focus resta al suo interno, su 360 pixel si legge senza
+scorrere in orizzontale (PAG-26)
+E nella riga, "Stato" mostra "Da verificare", "Pagato" (bonifico corretto) o
+"Pagato, importo diverso", più "Nota" se c'è una nota privata (stesse parole di
+PAG-25)
+
+## Scenario: il totale dell'anno include la quota, i totali dei mesi no
+**ID ISC-11**
+Dato che per il bambino scelto sono comunicati settembre (410,00 €) e ottobre
+(400,00 €) e la quota dell'anno vale 112,00 €
+Quando guardo il fondo della tabella
+Allora il "Totale richiesto" è 922,00 € (410 + 400 + 112) e sotto leggo "di cui
+quota di iscrizione 112,00 €"
+E il "Totale" di settembre resta 410,00 € e quello di ottobre 400,00 €: nessun
+totale mensile include la quota
+E il totale della mail inviata e il "Totale della mail" di PAG-07 non la
+includono mai
+E l'importo contato è: l'importo atteso salvato se la quota è registrata
+(corretta o importo diverso), il prezzo attuale di "Prezzi" se è "Da
+verificare"; con la quota 0 e nessuna registrazione la quota non conta e il
+totale è quello dei soli mesi (ISC-08)
+E anche con nessun mese comunicato il totale dell'anno è la sola quota
+
+## Scenario: con "importo diverso" nel totale conta l'importo atteso, non quello ricevuto
+**ID ISC-12**
+Dato che la quota di un bambino è stata registrata come "importo diverso" con
+importo atteso 112,00 € e importo ricevuto 100,00 €
+Quando guardo il "Totale richiesto" dell'anno
+Allora la quota vi entra per 112,00 € (l'importo atteso)
+E l'importo ricevuto (100,00 €) si legge solo nella finestra "Gestisci" e nella
+riga, come nota informativa
+E il motivo: "Totale richiesto" è quanto è stato chiesto alla famiglia, come
+per i mesi (il totale di un mese con "importo diverso" resta quello comunicato,
+specs/59); la differenza si gestisce a mano con crediti e debiti (specs/58),
+senza nessun collegamento automatico
+
+## Scenario: bambini non attivi, anni diversi dal riferimento e cambio d'anno scolastico
+**ID ISC-13**
+Dato che esistono quote registrate e quote non registrate
+Quando guardo "Pagamenti bambino" in questi casi
+Allora per un bambino non più attivo e per un anno scolastico diverso da quello
+di riferimento (navigando con le frecce) la riga della quota compare solo se
+per quel bambino e quell'anno esiste una registrazione, e vale come sempre
+(storico consultabile, stato e azioni invariati)
+E senza registrazione quelle righe non compaiono e non entrano nel totale:
+l'app non inventa quote "in attesa" per anni passati o per bambini usciti
+E per un bambino attivo senza sezione la riga compare normalmente: la quota non
+dipende dalla sezione
+E da settembre il nuovo anno scolastico di riferimento ha una nuova riga "Da
+verificare" per ogni bambino attivo (la quota è annuale) mentre quella
+dell'anno concluso resta com'era
+
+## Scenario: se la quota viene portata a 0 le quote già registrate restano
+**ID ISC-14**
+Dato che per un bambino la quota è registrata (corretta o importo diverso) e
+poi l'admin porta la quota in "Prezzi" a 0
+Quando apro "Pagamenti bambino"
+Allora la riga di quel bambino compare ancora, con il suo importo salvato e il
+suo stato, e il suo importo conta ancora nel totale dell'anno
+E per un bambino senza registrazione la riga non compare più (ISC-08)
+E anche se la quota è mancante (ISC-09) le registrazioni esistenti restano
+visibili e contate
+
+## Scenario: cambiare il prezzo dopo la registrazione non cambia le quote registrate
+**ID ISC-15**
+Dato che la quota di un bambino è registrata con importo atteso 112,00 € e
+poi l'admin porta il prezzo in "Prezzi" a 120,00 €
+Quando guardo la sua riga e il totale dell'anno
+Allora la riga e il totale usano ancora 112,00 € (l'importo atteso è salvato
+alla registrazione)
+E un altro bambino non ancora registrato mostra 120,00 € (il prezzo attuale)
+E dopo "Annulla verifica" (ISC-19) la riga torna "Da verificare" e mostra il
+prezzo attuale (120,00 €): una nuova registrazione salverà quello
+
+## Scenario: nella finestra di un mese si vede se la mail conteneva il promemoria
+**ID ISC-37**
+Dato che la comunicazione di un mese conteneva il promemoria della quota
+(ISC-28, specs/56)
+Quando apro "Gestisci" su quel mese
+Allora nel riepilogo leggo "La mail conteneva il promemoria dell'iscrizione
+(112,00 €)"
+E per una comunicazione senza promemoria (o inviata prima di questa funzione)
+non leggo nulla su questo punto
+
 ## Scenario: accesso negato a chi non è admin
 Dato che sono autenticato come maestra, assistente o genitore
 Quando guardo il menu
@@ -474,6 +622,35 @@ vengo respinto e non cambia nulla (controllo sul server e sul DB)
   ricontrolla entrambe: una richiesta per un mese passato o con il bonifico
   verificato non cambia nulla. Prima di annullare chiede conferma. Dopo
   l'annullo aggiorna sia "Rette" sia "Pagamenti bambino".
+- Quota di iscrizione (issue #441): nuova tabella `quote_iscrizione`, una
+  riga per bambino e anno scolastico (anno di inizio, es. 2026), con vincolo di
+  unicità `(bambino_id, anno_inizio)`. Colonne: `stato` (`in_attesa` /
+  `corretto` / `importo_diverso`, default `in_attesa`), `importo_atteso`
+  (`numeric(6,2)`, nullo finché in attesa, salvato a ogni registrazione col
+  prezzo di quel momento e azzerato da "Annulla verifica"), `importo_ricevuto`,
+  `nota_bonifico` (obbligatoria con "importo diverso"), `nota` privata
+  (max 500 caratteri, come PAG-21, non toccata da "Annulla verifica"),
+  `registrata_da`, `registrata_da_nome` (nome scritto per esteso, come
+  `inviata_da_nome`), `registrata_il`, `created_at`, `updated_at`. La riga si
+  crea alla prima azione (registrazione o nota) con un'unica scrittura
+  atomica; "Da verificare" è anche l'assenza di riga. Nessuna cancellazione:
+  "Annulla verifica" riporta la riga a `in_attesa`. RLS e GRANT nella stessa
+  migration, solo admin (`select`, `insert`, `update`; nessun privilegio per
+  anon, maestra, assistente, genitore, né `delete`); test pgTAP (ISC-22,
+  specs/59). Il cron e le funzioni di sola lettura di altri ruoli non la
+  leggono. Verificare in implementazione la regola di cancellazione quando
+  si elimina un bambino, in coerenza con le altre tabelle dei pagamenti.
+- Quando una quota "conta" per un bambino e un anno (`lib/` puro, con test
+  unit): è mostrata se esiste una registrazione, oppure se il bambino è attivo,
+  l'anno è quello di riferimento e il prezzo attuale è maggiore di 0. È
+  "pagata" se lo stato è `corretto` o `importo_diverso`. Importo da mostrare e
+  da sommare: l'importo atteso salvato se pagata, altrimenti il prezzo
+  attuale (ISC-11, ISC-12, ISC-15). Il totale mensile e la mail non la usano mai.
+- Le azioni della quota (`registraQuotaIscrizione...` e simili) vivono in
+  `app/admin/pagamenti-bambino/actions.ts`, ognuna con `requireAdmin`, e usano
+  la sessione dell'admin (mai chiavi di servizio). L'anno scolastico di una
+  quota è quello della pagina (`anno` nell'indirizzo); il server rifiuta anni
+  non validi con le stesse regole di `annoScolasticoRichiesto`.
 - Il testo introduttivo della pagina non dice più "sola lettura".
 - "Rette" resta raggiungibile da `/admin/rette` e da "Pagamenti › Rette";
   "Pagamenti" non ha una pagina propria, è solo l'intestazione del gruppo

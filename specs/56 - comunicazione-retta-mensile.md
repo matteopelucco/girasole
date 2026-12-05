@@ -514,6 +514,208 @@ Allora l'abbonamento di riferimento è quello della scheda
 E se il prezzo della scheda è 0, si usa l'abbonamento della stessa voce
 in «Prezzi» (prezzi predefiniti, specs/62)
 
+## Quota di iscrizione: promemoria nella mail e indicatore in "Rette"
+Issue #442 e #443 (parte di #444). La quota di iscrizione annuale si registra
+in "Pagamenti bambino" (specs/60, ISC-07..ISC-15; azioni in specs/59). Qui:
+finché la quota di un bambino non è pagata (registrata come corretta o come
+importo diverso) la mail delle rette porta un promemoria, e la tabella "Rette"
+lo segnala prima dell'invio. La quota si paga con un bonifico singolo, separato:
+non entra mai nel totale della retta. "Quota applicata" significa prezzo in
+"Prezzi" maggiore di 0 (0 = nessuna quota, vuoto = errore e allarme, ISC-04
+in specs/07).
+
+Quando una quota è "da pagare" per un bambino in "Rette": la quota è applicata,
+l'anno scolastico del mese della retta (settembre-giugno) non ha per quel
+bambino una registrazione pagata (nessuna riga, oppure `in_attesa`), e il
+bambino è comunicabile (attivo, con costi ed email di promemoria, come gli
+altri bambini "da inviare"). Luglio e agosto non hanno retta: in quei mesi
+nessun promemoria e nessun indicatore.
+
+## Scenario: il modello email ha il testo del promemoria iscrizione
+**ID ISC-23**
+Dato che sono su "Modello email" (raggiungibile da "Rette")
+Quando guardo la pagina
+Allora oltre a oggetto e corpo vedo il campo "Testo del promemoria iscrizione",
+con un testo predefinito che contiene la frase "bonifico singolo, non cumulato
+con altre rette o pagamenti"
+E nella lista dei segnaposto leggo `{{promemoria_iscrizione}}` (da mettere nel
+corpo), `{{importo_iscrizione}}` e `{{anno_scolastico}}` (da usare nel testo del
+promemoria), ciascuno con una breve spiegazione
+E se modifico il testo e premo "Salva modello" vedo la data e l'ora
+dell'ultimo salvataggio aggiornarsi, e i prossimi invii usano il testo nuovo
+E il testo predefinito proposto è: «Promemoria iscrizione {{anno_scolastico}}:
+la quota di iscrizione di € {{importo_iscrizione}} (comprensiva di marca da
+bollo) non risulta ancora pagata. Va versata con un bonifico singolo, non
+cumulato con altre rette o pagamenti. Se hai già pagato, ignora questo
+messaggio.» (Matteo lo può cambiare dal modello)
+E la pagina non ha violazioni di accessibilità gravi
+
+## Scenario: la mail contiene il promemoria se la quota non è pagata
+**ID ISC-24**
+Dato che la quota è 112,00 € e un bambino ha la quota "Da verificare" (nessuna
+registrazione, oppure `in_attesa` dopo un annullo)
+E il corpo del modello contiene `{{promemoria_iscrizione}}`
+Quando invio la comunicazione (massiva o singola) o ne apro l'anteprima
+Allora la mail contiene il testo del promemoria con `{{importo_iscrizione}}`
+sostituito da "112,00" e `{{anno_scolastico}}` da "2026/2027" (l'anno scolastico
+del mese della retta)
+E il promemoria compare in ogni mail finché la quota non è pagata, senza limite
+di invii
+E il totale della mail non cambia e non include la quota (ISC-27)
+
+## Scenario: con quota pagata, quota 0 o quota non impostata la mail non ha il promemoria
+**ID ISC-25**
+Dato che la quota di un bambino è registrata come corretta o come importo
+diverso, oppure la quota in "Prezzi" è 0, oppure è mancante (ISC-04), oppure il
+mese è luglio o agosto
+Quando invio la comunicazione o ne apro l'anteprima
+Allora il segnaposto `{{promemoria_iscrizione}}` è sostituito da un testo
+vuoto e nessuna parola del promemoria compare nella mail
+E se invece la quota è pagata "importo diverso" il promemoria non compare lo
+stesso: il pagamento c'è stato e la differenza si gestisce a mano (specs/58)
+E con la quota mancante l'invio non viene bloccato (c'è già l'allarme)
+
+## Scenario: il promemoria vuoto non lascia righe vuote di troppo
+**ID ISC-26**
+Dato che il segnaposto `{{promemoria_iscrizione}}` è da solo su una riga del
+corpo, con una riga vuota prima e una dopo
+Quando il promemoria è vuoto
+Allora la riga con il solo segnaposto sparisce del tutto e non restano due righe
+vuote di fila (il corpo ha una sola riga vuota dove prima ce n'erano due con la
+riga in mezzo)
+E se il segnaposto è in una riga con altro testo, viene sostituito da una
+stringa vuota e il resto della riga resta (senza spazi doppi in testa o in coda
+alla riga)
+E con il promemoria pieno le righe restano come scritte nel modello
+E il comportamento è lo stesso in anteprima, nell'invio e nel testo registrato
+(logica pura in `lib/`, test unit)
+
+## Scenario: la quota non entra nel totale della mail né della retta
+**ID ISC-27**
+Dato che un bambino ha la quota da pagare e la mail contiene il promemoria
+Quando guardo il totale in tabella, in anteprima, nella mail e nel log della
+comunicazione
+Allora il totale è la somma delle sole voci della retta (la regola del
+totale, RET-05): la quota non è una voce e non cambia nessun importo
+E `calcolaRiepilogoRetta` non conosce la quota
+
+## Scenario: la comunicazione salva se conteneva il promemoria
+**ID ISC-28**
+Dato che invio la comunicazione di un bambino con quota da pagare (112,00 €)
+Quando l'invio è registrato
+Allora il log della comunicazione registra che la mail conteneva il promemoria
+e l'importo della quota comunicato (112,00 €), ossia lo storico dice che cosa è
+stato comunicato
+E una comunicazione senza promemoria registra "non incluso" e nessun importo
+E la decisione è sempre presa dal server al momento dell'invio, mai dai dati
+del modulo (come RET-18)
+E se l'admin usa "Conferma senza inviare" lo stesso dato è registrato con la
+stessa decisione, anche se non parte nessuna mail
+E "Gestisci" in "Pagamenti bambino" mostra il dato (ISC-37, specs/60)
+
+## Scenario: le rette già inviate non cambiano, annullate e rifatte usano la situazione di oggi
+**ID ISC-29**
+Dato che una retta è stata inviata con il promemoria (o senza) e dopo cambia la
+quota (registrata, annullata, prezzo modificato)
+Quando guardo quella comunicazione
+Allora il dato salvato non cambia mai (come RET-06); anche "Modifica importi"
+(specs/60) non lo tocca
+E se la comunicazione è annullata e rifatta ("Annulla invio", RET-08) il nuovo
+invio ricalcola promemoria e importo con la situazione di quel momento
+E le comunicazioni inviate prima di questa funzione risultano "promemoria non
+incluso", senza importo, e la loro mail non è mai cambiata
+
+## Scenario: l'anteprima della comunicazione singola mostra il promemoria come sarà inviato
+**ID ISC-30**
+Dato che apro l'anteprima con "Invia comunicazione" sulla riga di un bambino con
+quota da pagare
+Quando leggo il corpo in anteprima
+Allora contiene il promemoria con importo e anno scolastico già sostituiti, nello
+stesso punto in cui sarà nella mail inviata
+E per un bambino con quota pagata l'anteprima non lo contiene
+E l'anteprima si calcola con le stesse funzioni pure dell'invio e con i dati della
+quota letti dal server nel caricamento della pagina; se nel frattempo la quota
+è stata registrata in un'altra scheda, l'invio usa comunque la situazione di
+quel momento (il promemoria della mail inviata prevale sull'anteprima)
+
+## Scenario: la migration inserisce il segnaposto nel modello salvato e in quello predefinito
+**ID ISC-31**
+Dato che il modello salvato (`impostazioni_email_retta`) e quello predefinito non
+contengono `{{promemoria_iscrizione}}`
+Quando viene applicata la migration di questa funzione
+Allora in entrambi il segnaposto compare su una propria riga, con una riga vuota
+prima, subito dopo la riga che contiene `{{totale}}`
+E se manca la riga del totale va in fondo al corpo, dopo una riga vuota
+E il campo "Testo del promemoria iscrizione" esiste e contiene il testo
+predefinito di ISC-23 (il valore vale per la riga salvata e per il predefinito)
+E il resto del testo non cambia
+E se il modello contiene già `{{promemoria_iscrizione}}` (migration rieseguita o
+riga scritta a mano) non aggiunge né duplica nulla, come RET-10
+E se l'admin ha rimosso il segnaposto a mano in precedenza, la migration (che
+vede solo "non c'è") lo rimetterebbe: è accettato, perché la migration si
+applica una sola volta
+
+## Scenario: il markup nel promemoria è mostrato come testo e nulla viene rielaborato
+**ID ISC-32**
+Dato che il testo del promemoria contiene caratteri speciali HTML (`<b>`,
+`<script>`, `&`) oppure altri segnaposto come `{{nome}}`
+Quando apro l'anteprima o invio la comunicazione
+Allora il testo compare esattamente come scritto, come testo semplice (nessun
+markup interpretato, come nello scenario sul markup)
+E nel testo del promemoria funzionano solo `{{importo_iscrizione}}` e
+`{{anno_scolastico}}`: ogni altro segnaposto resta scritto com'è
+E il testo del promemoria, una volta inserito nel corpo, non viene
+rielaborato: un valore che contiene `{{...}}` non diventa un segnaposto
+
+## Scenario: in "Rette" la riga del bambino segnala "Iscrizione da pagare"
+**ID ISC-33**
+Dato che sono sulla tabella del mese corrente e un bambino da inviare ha la quota
+da pagare (vedi la regola in apertura di sezione)
+Quando guardo la sua riga
+Allora vedo un indicatore breve "Iscrizione da pagare" (testo, non solo colore),
+con un link "Registra" che apre "Pagamenti bambino" su quel bambino e
+sull'anno scolastico di quel mese (`?bambino=<id>&anno=<anno di inizio>`)
+E con la quota registrata (corretta o importo diverso) l'indicatore non compare
+E per un bambino già comunicato questo mese o in un mese passato l'indicatore
+non compare: serve a sapere prima dell'invio quali mail avranno il promemoria
+E per un bambino non comunicabile (senza costi o senza email, che ha già il suo
+avviso) l'indicatore non compare
+E la tabella non scorre in orizzontale su desktop e resta leggibile su 360 px
+
+## Scenario: sopra la tabella un riepilogo dei bambini con iscrizione da pagare
+**ID ISC-34**
+Dato che la tabella del mese corrente ha 3 bambini da inviare con la quota da
+pagare
+Quando guardo la pagina
+Allora sopra la tabella leggo "3 bambini con iscrizione da pagare: la mail
+conterrà il promemoria" ("1 bambino con iscrizione da pagare: ..." al singolare)
+E il numero conta gli stessi bambini che mostrano l'indicatore (ISC-33), da tutte
+le sezioni compresa "Senza sezione", ed è uguale al numero dei promemoria che
+partirebbero con "Invia comunicazioni"
+E con zero bambini il riepilogo non compare
+E il riepilogo non è un link e non è un allarme
+
+## Scenario: l'indicatore è solo informativo e con quota 0 o mancante non compare nulla
+**ID ISC-35**
+Dato che la quota in "Prezzi" è 0, oppure è mancante, oppure il mese è luglio o
+agosto
+Quando apro "Rette"
+Allora non compare nessun indicatore né riepilogo
+E quando compare, l'indicatore non blocca l'invio, non cambia nessun importo
+e non cambia il totale della riga
+E non esiste nessun pulsante "segna tutti come pagati": ogni quota si imposta in
+"Pagamenti bambino", bambino per bambino
+
+## Scenario: il passaggio d'anno scolastico riporta tutte le quote da pagare
+**ID ISC-36**
+Dato che le quote dell'anno 2026/2027 sono tutte registrate
+Quando si apre "Rette" a settembre 2027, primo mese dell'anno 2027/2028
+Allora la quota dell'anno 2027/2028 è, per ogni bambino attivo senza
+registrazione, "Iscrizione da pagare" (la quota è annuale)
+E per i mesi da settembre 2026 a giugno 2027 vale l'anno 2026/2027 e le sue
+registrazioni; il promemoria usa sempre l'anno scolastico del mese della retta
+(es. un invio fatto a giugno 2027 parla di "2026/2027")
+
 ## Scenario: accesso negato a chi non è admin
 Dato che sono autenticato come maestra, assistente o genitore
 Quando provo ad aprire `/admin/rette` (o `/admin/rette/template`)
@@ -756,7 +958,7 @@ Allora vengo reindirizzato alla dashboard
   `{{numero_gettoni_pre_asilo}}`, `{{gettoni_post_asilo}}`,
   `{{numero_gettoni_post_asilo}}`, `{{costi_extra}}`, `{{note_costi_extra}}`,
   `{{credito_debito}}`, `{{nota_credito_debito}}` (specs/58),
-  `{{totale}}` — tutti gli importi già formattati in euro con la
+  `{{promemoria_iscrizione}}` (ISC-24), `{{totale}}` — tutti gli importi già formattati in euro con la
   virgola (es. "250,00"; i `{{numero_gettoni_*}}` sono interi);
   `{{note_costi_extra}}` e
   `{{nota_credito_debito}}` sono invece testo libero (il contenuto del
@@ -767,6 +969,33 @@ Allora vengo reindirizzato alla dashboard
   dall'admin in "Modello email" se lo si vuole vedere nel testo
   dell'email (il totale lo include comunque, a prescindere dal
   template).
+- Quota di iscrizione: promemoria e indicatore (issue #442, #443; ISC-23..
+  ISC-36). Segnaposto del corpo: `{{promemoria_iscrizione}}`, che vale il
+  "testo del promemoria" già sostituito se la quota è da pagare, altrimenti
+  testo vuoto; nel testo del promemoria valgono solo `{{importo_iscrizione}}`
+  (importo con la virgola, es. "112,00") e `{{anno_scolastico}}` (es.
+  "2026/2027"). Si sostituisce prima il testo del promemoria, poi il corpo, in
+  un solo passaggio, senza ricorsione (ISC-32). Una riga che contiene solo il
+  segnaposto vuoto sparisce e due righe vuote di fila diventano una (ISC-26,
+  funzione pura in `lib/comunicazioneRetta.ts`, test unit). Il totale non include mai la
+  quota (ISC-27).
+- Migration (numero successivo, da applicare a mano in produzione, prima
+  `--dry-run`): `impostazioni_email_retta` guadagna la colonna del testo del
+  promemoria (testo non nullo, col testo predefinito di ISC-23, anche come
+  costante in codice) e il segnaposto è inserito nel corpo salvato e
+  predefinito come in ISC-31 (idempotente); `comunicazioni_retta` guadagna
+  `promemoria_iscrizione_incluso boolean not null default false` e
+  `importo_iscrizione_promemoria numeric(6,2)` (nullo se non incluso, non nullo e tra 0 e 9999,99 se incluso: vincolo
+  `check`); le righe esistenti restano "non incluso". Nessun nuovo GRANT né policy (le tabelle sono
+  già admin-only; i nuovi dati stanno nelle stesse righe). La registrazione
+  della quota è in specs/60 (tabella `quote_iscrizione`, altra migration).
+- Il server decide se il promemoria è incluso (invio massivo, singolo,
+  "Conferma senza inviare") leggendo prezzo e registrazione nel momento
+  dell'invio, con la sessione dell'admin; l'anteprima usa le stesse funzioni
+  pure con i dati caricati con la pagina. Un caso limite: bambino senza costi
+  o senza email non è comunicabile e quindi non riceve né promemoria né
+  indicatore. Un bambino "non attivo" non compare mai in "Rette". Il
+  promemoria vale per il bambino anche se non ha sezione.
 - Solo un profilo con ruolo `admin` può accedere a `/admin/rette`, alla
   pagina "Modello email" e inviare comunicazioni (`requireAdmin`, stesso
   pattern di [55 - costi-bambino.md](55%20-%20costi-bambino.md)).
@@ -779,7 +1008,10 @@ Allora vengo reindirizzato alla dashboard
   sulle comunicazioni passate (solo la navigazione mese per mese), una
   traccia di chi/quando ha annullato una comunicazione (un mese passato
   mostra solo le comunicazioni tuttora presenti, non quelle annullate),
-  più email/genitori diversi per lo stesso bambino. Backlog: issue
+  più email/genitori diversi per lo stesso bambino, la ricevuta dedicata della
+  quota di iscrizione (fuori dall'app), un pulsante "segna tutte le quote come
+  pagate", un limite al numero di promemoria, un avviso di quota nell'email
+  giornaliera dei controlli (solo il prezzo mancante, ISC-06). Backlog: issue
   [#94](https://github.com/matteopelucco/girasole/issues/94). La
   registrazione/verifica dei bonifici ricevuti è invece già coperta da
   [59 - verifica-bonifico-retta.md](59%20-%20verifica-bonifico-retta.md).
