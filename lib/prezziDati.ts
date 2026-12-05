@@ -34,7 +34,7 @@ export async function leggiPrezzi(supabase: SupabaseClient): Promise<PrezziLetti
   return { prezzi, aggiornatoIl: riga.updated_at };
 }
 
-// Salva tutti gli otto prezzi in un solo UPDATE (tutto o niente), ma solo se la
+// Salva tutti i prezzi in un solo UPDATE (tutto o niente), ma solo se la
 // riga non è cambiata da quando l'admin l'ha letta: `aggiornatoIlAtteso` è il
 // `updated_at` letto allora, confrontato così com'è (testo, mai passato da
 // Date: si perderebbero i microsecondi). Nessuna riga aggiornata = qualcun altro
@@ -59,7 +59,7 @@ export async function salvaPrezzi(
 // legge la riga dei prezzi e le sezioni attive e li passa alla funzione pura.
 // Con la sessione dell'admin (RLS) o con la service_role del cron (migration
 // 0068). Un errore di lettura LANCIA: un elenco vuoto darebbe un falso "tutto
-// a posto" (o, al contrario, otto prezzi mancanti inventati).
+// a posto" (o, al contrario, prezzi mancanti inventati).
 export async function calcolaPrezziESezioni(supabase: SupabaseClient): Promise<EsitoPrezziESezioni> {
   const [prezzi, sezioni] = await Promise.all([
     supabase.from('prezzi_predefiniti').select(CAMPI_PREZZI.map((c) => c.colonna).join(', ')).eq('id', true).maybeSingle(),

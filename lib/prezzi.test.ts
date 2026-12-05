@@ -1,4 +1,5 @@
-// Requisito: specs/62 (PRZ-03, PRZ-04, PRZ-07), specs/55 (COS-02, COS-05).
+// Requisito: specs/62 (PRZ-03, PRZ-04, PRZ-07, ISC-01, ISC-02), specs/55 (COS-02, COS-05),
+// specs/07 (ISC-04, ISC-05).
 //
 // API che `lib/prezzi.ts` deve esportare (logica pura, nessun I/O):
 //
@@ -214,9 +215,10 @@ const prezziCompleti = () => ({
   abbonamento_post_asilo: 70,
   gettone_pre_asilo: 7,
   gettone_post_asilo: 7,
+  quota_iscrizione: 112,
 });
 
-const sezione = (nome: string, tipo: string | null | undefined, extra: { attiva?: boolean } = {}) => ({
+const sezione =(nome: string, tipo: string | null | undefined, extra: { attiva?: boolean } = {}) => ({
   id: `id-${nome}`,
   nome,
   tipo,
@@ -249,11 +251,11 @@ describe('valutaPrezziESezioni - prezzi', () => {
     expect(esito.daSistemare).toBe(false);
   });
 
-  it("riga dei prezzi assente (null o undefined): mancano tutti e otto, nell'ordine del form", () => {
+  it("riga dei prezzi assente (null o undefined): mancano tutti e nove, nell'ordine del form", () => {
     for (const riga of [null, undefined]) {
       const esito = valutaPrezziESezioni(riga, []);
       expect(esito.prezziMancanti).toEqual(CAMPI_PREZZI.map((c) => c.colonna));
-      expect(esito.prezziMancanti).toHaveLength(8);
+      expect(esito.prezziMancanti).toHaveLength(9);
       expect(esito.daSistemare).toBe(true);
     }
   });
@@ -303,7 +305,7 @@ describe('valutaPrezziESezioni - sezioni', () => {
 
   it('prezzi e sezioni mancanti insieme: entrambi gli elenchi', () => {
     const esito = valutaPrezziESezioni(null, [sezione('Tulipani', null)]);
-    expect(esito.prezziMancanti).toHaveLength(8);
+    expect(esito.prezziMancanti).toHaveLength(9);
     expect(esito.sezioniSenzaTipo).toHaveLength(1);
     expect(esito.daSistemare).toBe(true);
   });
@@ -314,6 +316,89 @@ describe('nomePrezzo', () => {
     expect(nomePrezzo('retta_materna')).toBe('Retta Materna');
     expect(nomePrezzo('abbonamento_pre_asilo')).toBe('Abbonamento pre-asilo');
     expect(nomePrezzo('gettone_post_asilo')).toBe('Gettone post-asilo');
+  });
+
+  it('ISC-04: la quota di iscrizione si chiama "Quota di iscrizione"', () => {
+    expect(nomePrezzo('quota_iscrizione')).toBe('Quota di iscrizione');
+  });
+});
+
+// Quota di iscrizione (specs/62 ISC-01..ISC-03, specs/07 ISC-04..ISC-06; issue #440).
+// Nono prezzo di CAMPI_PREZZI: ultimo nell'ordine del form, etichetta
+// "Quota di iscrizione (€)". Come ogni prezzo: da 0 a 9999,99, il vuoto è un
+// errore (non diventa 0), 0 è valido ("nessuna quota").
+describe('CAMPI_PREZZI: la quota di iscrizione (ISC-01)', () => {
+  it('ha nove prezzi e la quota di iscrizione è l\'ultimo', () => {
+    expect(CAMPI_PREZZI).toHaveLength(9);
+    expect(CAMPI_PREZZI[8]).toEqual({ colonna: 'quota_iscrizione', etichetta: 'Quota di iscrizione (€)' });
+  });
+
+  it('i primi otto prezzi restano quelli di sempre, nello stesso ordine', () => {
+    expect(CAMPI_PREZZI.slice(0, 8).map((c) => c.colonna)).toEqual([
+      'retta_materna',
+      'retta_primavera',
+      'buono_pasto',
+      'marca_da_bollo',
+      'abbonamento_pre_asilo',
+      'abbonamento_post_asilo',
+      'gettone_pre_asilo',
+      'gettone_post_asilo',
+    ]);
+  });
+});
+
+describe('valore della quota di iscrizione (ISC-01, ISC-02)', () => {
+  it('ISC-01: 112,00 e 0 sono ammessi, anche col punto', () => {
+    expect(parseImporto('112,00')).toEqual({ ok: true, centesimi: 11200, valore: 112 });
+    expect(parseImporto('112.50')).toEqual({ ok: true, centesimi: 11250, valore: 112.5 });
+    expect(parseImporto('0')).toEqual({ ok: true, centesimi: 0, valore: 0 });
+  });
+
+  it.each(['', '   ', 'abc', '-1', '6,555', '10000'])(
+    'ISC-02: "%s" è rifiutato col messaggio chiaro, mai trasformato in 0',
+    (testo) => {
+      expect(parseImporto(testo)).toEqual({ ok: false, errore: MESSAGGIO_IMPORTO_NON_VALIDO });
+    }
+  );
+
+  it('ISC-02: "vuoto" e "0" sono due cose diverse', () => {
+    expect(parseImporto('').ok).toBe(false);
+    expect(parseImporto('0').ok).toBe(true);
+  });
+});
+
+describe('valutaPrezziESezioni: quota di iscrizione (ISC-04, ISC-05)', () => {
+  it('ISC-04: quota nulla = mancante, e solo lei', () => {
+    const esito = valutaPrezziESezioni({ ...prezziCompleti(), quota_iscrizione: null }, []);
+    expect(esito.prezziMancanti).toEqual(['quota_iscrizione']);
+    expect(esito.daSistemare).toBe(true);
+  });
+
+  it('ISC-04: quota assente (undefined) = mancante', () => {
+    const { quota_iscrizione: _tolta, ...senzaQuota } = prezziCompleti();
+    const esito = valutaPrezziESezioni(senzaQuota, []);
+    expect(esito.prezziMancanti).toEqual(['quota_iscrizione']);
+    expect(esito.daSistemare).toBe(true);
+  });
+
+  it("ISC-04: riga dei prezzi assente: la quota è tra i nove mancanti, in fondo all'elenco", () => {
+    for (const riga of [null, undefined]) {
+      const { prezziMancanti } = valutaPrezziESezioni(riga, []);
+      expect(prezziMancanti).toContain('quota_iscrizione');
+      expect(prezziMancanti.at(-1)).toBe('quota_iscrizione');
+      expect(prezziMancanti).toHaveLength(9);
+    }
+  });
+
+  it("ISC-04: la quota mancante si elenca dopo gli altri prezzi mancanti, nell'ordine del form", () => {
+    const esito = valutaPrezziESezioni({ ...prezziCompleti(), retta_materna: null, quota_iscrizione: null }, []);
+    expect(esito.prezziMancanti).toEqual(['retta_materna', 'quota_iscrizione']);
+  });
+
+  it('ISC-05: quota pari a 0 = "nessuna quota", non è mancante e non fa scattare l\'allarme', () => {
+    const esito = valutaPrezziESezioni({ ...prezziCompleti(), quota_iscrizione: 0 }, []);
+    expect(esito.prezziMancanti).toEqual([]);
+    expect(esito.daSistemare).toBe(false);
   });
 });
 

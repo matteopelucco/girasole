@@ -88,6 +88,7 @@ export const CAMPI_PREZZI = [
   { colonna: 'abbonamento_post_asilo', etichetta: 'Abbonamento post-asilo (€)' },
   { colonna: 'gettone_pre_asilo', etichetta: 'Gettone pre-asilo (€)' },
   { colonna: 'gettone_post_asilo', etichetta: 'Gettone post-asilo (€)' },
+  { colonna: 'quota_iscrizione', etichetta: 'Quota di iscrizione (€)' },
 ] as const;
 
 export type ColonnaPrezzo = (typeof CAMPI_PREZZI)[number]['colonna'];
