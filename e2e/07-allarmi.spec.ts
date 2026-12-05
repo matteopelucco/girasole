@@ -27,7 +27,15 @@ import {
   mesiRojacDaControllare,
 } from '../lib/allarmeRojac';
 import { meseDaData, mesePrecedente } from '../lib/date';
-import { creaSezioneConTipo, impostaTipoSezione, leggiPrezzi, pulisciSezioneEBambini } from './fixture-prezzi';
+import {
+  creaSezioneConTipo,
+  impostaTipoSezione,
+  leggiPrezzi,
+  pulisciSezioneEBambini,
+  ripristinaPrezzi,
+  salvaPrezziOriginali,
+  scriviPrezzi,
+} from './fixture-prezzi';
 import {
   allarmePrezziPagina,
   avvisoPrezziInAdmin,
@@ -1117,6 +1125,41 @@ test.describe('07 — Allarmi', () => {
         test.skip(true, 'coperto da lib/prezzi.test.ts (valutaPrezziESezioni): le colonne sono NOT NULL');
       });
 
+      // ISC-04 (issue #440): una quota di iscrizione nulla o una riga dei prezzi
+      // assente non si ottengono dal DB (colonna NOT NULL, riga unica dalla
+      // migration): la regola "mancante, elencata con il link a Prezzi, conta 1"
+      // è coperta da lib/prezzi.test.ts (valutaPrezziESezioni, ISC-04); la
+      // presentazione dell'elenco usa lo stesso codice degli altri prezzi.
+      test('ISC-04: quota di iscrizione mancante — nell\'allarme prezzi con il link a "Prezzi" (coperto da unit)', async () => {
+        test.skip(true, 'coperto da lib/prezzi.test.ts (valutaPrezziESezioni): la colonna quota_iscrizione è NOT NULL');
+      });
+
+      test('ISC-05: quota di iscrizione a 0 non è un errore, non compare tra i prezzi mancanti', async ({
+        page,
+        adminDb,
+      }) => {
+        test.skip(!adminDb, 'richiede E2E_ADMIN_EMAIL/PASSWORD e le variabili Supabase');
+        const originali = await salvaPrezziOriginali(adminDb!);
+        try {
+          await scriviPrezzi(adminDb!, { quota_iscrizione: 0 });
+          await conSezioneSenzaTipo(adminDb, async (sezione) => {
+            // L'allarme c'è (per la sezione senza tipo) ma non nomina la quota
+            // e non porta a "Prezzi": nessun prezzo manca.
+            for (const percorso of ['/dashboard/allarmi', '/dashboard']) {
+              await page.goto(percorso);
+              const allarme = percorso === '/dashboard/allarmi' ? allarmePrezziPagina(page) : bannerPrezzi(page);
+              await expect(allarme).toHaveCount(1);
+              await expect(allarme.getByText(sezione.nome)).toHaveCount(1);
+              await expect(allarme.getByText('Quota di iscrizione')).toHaveCount(0);
+              await expect(linkAPrezzi(allarme)).toHaveCount(0);
+              await nessunaViolazioneA11yGrave(page);
+            }
+          });
+        } finally {
+          await ripristinaPrezzi(adminDb!, originali);
+        }
+      });
+
       test('prezzi non completi — riga breve vicino al form di creazione in "Sezioni e bambini"', async ({
         page,
         adminDb,
@@ -1390,6 +1433,29 @@ test.describe('07 — Allarmi', () => {
         expect(['inviato', 'gia_inviato']).toContain(esito.riepilogo);
       } finally {
         await pulisciSezioneEBambini(adminDb!, sezione.id, []);
+      }
+    });
+
+    // ISC-06 (issue #440). La quota MANCANTE non si ottiene dal DB (NOT NULL): la
+    // regola "elenca Quota di iscrizione tra i mancanti" è in lib/prezzi.test.ts
+    // (valutaPrezziESezioni, ISC-04), usata anche dal cron. Qui si verifica la
+    // seconda metà dello scenario: con la quota valorizzata a 0 il controllo
+    // non dipende da lei (resta "ok" se nient'altro è da sistemare).
+    test('ISC-06: quota di iscrizione a 0 — il controllo "Prezzi e tipi di sezione" non dipende da lei', async ({
+      request,
+      adminDb,
+    }) => {
+      test.skip(!adminDb, 'richiede E2E_ADMIN_EMAIL/PASSWORD e le variabili Supabase');
+      const originali = await salvaPrezziOriginali(adminDb!);
+      try {
+        await scriviPrezzi(adminDb!, { quota_iscrizione: 0 });
+        await expect
+          .poll(async () => (await chiamaCron(request)).controlli[CHIAVE_CONTROLLO_PREZZI], {
+            message: 'con la quota a 0 il controllo prezzi deve risultare a posto',
+          })
+          .toBe('ok');
+      } finally {
+        await ripristinaPrezzi(adminDb!, originali);
       }
     });
 

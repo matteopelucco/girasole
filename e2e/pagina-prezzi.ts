@@ -5,7 +5,7 @@
 // STRUTTURA ATTESA (l'implementazione deve rispettarla).
 //   * Sezione "Prezzi": ruolo "region" con nome "Prezzi", titolo h2 "Prezzi",
 //     breve descrizione `data-testid="descrizione-prezzi"` (dice che i valori
-//     servono solo per i bambini nuovi e non cambiano quelli esistenti), otto
+//     servono solo per i bambini nuovi e non cambiano quelli esistenti), nove
 //     campi di testo con le etichette di ETICHETTE_PREZZI (valore mostrato con
 //     due decimali e la virgola, es. "160,00"), pulsante "Salva prezzi".
 //     Dopo il salvataggio riuscito compare il testo "Prezzi salvati". Un campo
@@ -42,7 +42,16 @@ export const ETICHETTE_PREZZI: Record<keyof Prezzi, string> = {
   abbonamento_post_asilo: 'Abbonamento post-asilo (€)',
   gettone_pre_asilo: 'Gettone pre-asilo (€)',
   gettone_post_asilo: 'Gettone post-asilo (€)',
+  quota_iscrizione: 'Quota di iscrizione (€)',
 };
+
+// Quota di iscrizione (specs/62 ISC-01, issue #440): sotto o accanto al campo,
+// `data-testid="nota-quota-iscrizione"` dice che è un importo annuale uguale per
+// tutti i bambini e che 0 significa "nessuna quota di iscrizione"; il campo la
+// richiama con aria-describedby (descrizione accessibile = quel testo).
+export function notaQuotaIscrizione(page: Page): Locator {
+  return sezionePrezzi(page).getByTestId('nota-quota-iscrizione');
+}
 
 export function sezionePrezzi(page: Page): Locator {
   return page.getByRole('region', { name: 'Prezzi', exact: true });
