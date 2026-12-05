@@ -6,6 +6,11 @@ import { CAMPI_PREZZI, formattaImporto } from '@/lib/prezzi';
 import type { PrezziLetti } from '@/lib/prezziDati';
 import { cn } from '@/lib/utils';
 
+const NOTA_QUOTA_ISCRIZIONE = {
+  testid: 'nota-quota-iscrizione',
+  testo: "Importo annuale, uguale per tutti i bambini. Scrivi 0 se non c'è nessuna quota di iscrizione.",
+};
+
 // Avviso sul gettone (PRZ-11): il campo del gettone di una voce si confronta con
 // l'abbonamento della stessa voce, nello stesso form.
 function avvisoGettonePrezzi(colonna: string, letti: PrezziLetti) {
@@ -15,9 +20,10 @@ function avvisoGettonePrezzi(colonna: string, letti: PrezziLetti) {
   return { voce, abbonamento: { name: abbonamento, defaultValue: formattaImporto(letti.prezzi[abbonamento]) } } as const;
 }
 
-// Sezione "Prezzi" di "Parametri di funzionamento" (specs/62, issue #396): gli
-// otto prezzi predefiniti dell'asilo, usati solo per compilare i costi di un
-// bambino nuovo. Non cambiano mai i bambini esistenti.
+// Sezione "Prezzi" di "Parametri di funzionamento" (specs/62, issue #396): i
+// prezzi predefiniti dell'asilo, usati per compilare i costi di un bambino
+// nuovo (non cambiano mai i bambini esistenti), più la quota di iscrizione
+// annuale, che non entra nei costi dei bambini (ISC-03).
 export function SezionePrezzi({
   letti,
   salva,
@@ -58,6 +64,7 @@ export function SezionePrezzi({
                 etichetta={etichetta}
                 defaultValue={formattaImporto(letti.prezzi[colonna])}
                 avvisoGettone={avvisoGettonePrezzi(colonna, letti)}
+                nota={colonna === 'quota_iscrizione' ? NOTA_QUOTA_ISCRIZIONE : undefined}
               />
             ))}
           </div>

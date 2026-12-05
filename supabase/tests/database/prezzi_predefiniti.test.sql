@@ -128,18 +128,18 @@ select is((select count(*)::int from public.prezzi_predefiniti), 1, 'prezzi_pred
 
 select is(
   (select to_jsonb(p) - 'id' - 'updated_at' from public.prezzi_predefiniti p),
-  '{"retta_materna":160.00,"retta_primavera":200.00,"buono_pasto":6.00,"marca_da_bollo":2.00,"abbonamento_pre_asilo":70.00,"abbonamento_post_asilo":70.00,"gettone_pre_asilo":7.00,"gettone_post_asilo":7.00}'::jsonb,
-  'valori iniziali: 160, 200, 6, 2, 70, 70, 7, 7 (tutti valorizzati, nessun prezzo non impostato)'
+  '{"retta_materna":160.00,"retta_primavera":200.00,"buono_pasto":6.00,"marca_da_bollo":2.00,"abbonamento_pre_asilo":70.00,"abbonamento_post_asilo":70.00,"gettone_pre_asilo":7.00,"gettone_post_asilo":7.00,"quota_iscrizione":112.00}'::jsonb,
+  'valori iniziali: 160, 200, 6, 2, 70, 70, 7, 7, 112 (tutti valorizzati, nessun prezzo non impostato; ISC-01)'
 );
 select is(
   (select count(*)::int from information_schema.columns
     where table_schema = 'public' and table_name = 'prezzi_predefiniti'
       and column_name in ('retta_materna','retta_primavera','buono_pasto','marca_da_bollo',
                           'abbonamento_pre_asilo','abbonamento_post_asilo',
-                          'gettone_pre_asilo','gettone_post_asilo')
+                          'gettone_pre_asilo','gettone_post_asilo','quota_iscrizione')
       and is_nullable = 'NO' and data_type = 'numeric'),
-  8,
-  'gli otto prezzi sono numeric NOT NULL'
+  9,
+  'i nove prezzi (quota di iscrizione compresa) sono numeric NOT NULL (ISC-01)'
 );
 select ok(
   (select is_nullable = 'NO' from information_schema.columns
@@ -178,11 +178,29 @@ select throws_ok($q$update public.prezzi_predefiniti set gettone_pre_asilo = -1 
 select throws_ok($q$update public.prezzi_predefiniti set gettone_post_asilo = -1 where id = true$q$, '23514', null, 'gettone_post_asilo negativo rifiutato');
 select throws_ok($q$update public.prezzi_predefiniti set buono_pasto = null where id = true$q$, '23502', null, 'un prezzo nullo è rifiutato (NOT NULL)');
 
+-- Quota di iscrizione (issue #440, ISC-01, ISC-04): 0 e 9999,99 ammessi,
+-- negativo, 10000 e null rifiutati.
+select lives_ok(
+  $q$update public.prezzi_predefiniti set quota_iscrizione = 0 where id = true$q$,
+  'quota_iscrizione: 0 ("nessuna quota") è ammesso'
+);
+select lives_ok(
+  $q$update public.prezzi_predefiniti set quota_iscrizione = 9999.99 where id = true$q$,
+  'quota_iscrizione: 9999,99 è ammesso'
+);
+select is(
+  (select quota_iscrizione from public.prezzi_predefiniti), 9999.99::numeric,
+  'quota_iscrizione: 9999,99 è salvato al centesimo'
+);
+select throws_ok($q$update public.prezzi_predefiniti set quota_iscrizione = -0.01 where id = true$q$, '23514', null, 'quota_iscrizione negativa rifiutata');
+select throws_ok($q$update public.prezzi_predefiniti set quota_iscrizione = 10000 where id = true$q$, '22003', null, 'quota_iscrizione 10000 rifiutata (fuori scala)');
+select throws_ok($q$update public.prezzi_predefiniti set quota_iscrizione = null where id = true$q$, '23502', null, 'quota_iscrizione nulla rifiutata (NOT NULL)');
+
 -- Riparto da valori noti per i controlli sui ruoli (come postgres).
 update public.prezzi_predefiniti set
   retta_materna = 160, retta_primavera = 200, buono_pasto = 6, marca_da_bollo = 2,
   abbonamento_pre_asilo = 70, abbonamento_post_asilo = 70,
-  gettone_pre_asilo = 7, gettone_post_asilo = 7
+  gettone_pre_asilo = 7, gettone_post_asilo = 7, quota_iscrizione = 112
 where id = true;
 
 -- =========================================================================
@@ -195,6 +213,10 @@ select ok(not has_table_privilege('anon', 'public.prezzi_predefiniti', 'DELETE')
 select ok(has_table_privilege('authenticated', 'public.prezzi_predefiniti', 'SELECT'), 'authenticated: ha SELECT (policy admin)');
 select ok(has_column_privilege('authenticated', 'public.prezzi_predefiniti', 'retta_materna', 'UPDATE'), 'authenticated: UPDATE su retta_materna');
 select ok(has_column_privilege('authenticated', 'public.prezzi_predefiniti', 'gettone_post_asilo', 'UPDATE'), 'authenticated: UPDATE su gettone_post_asilo');
+select ok(has_column_privilege('authenticated', 'public.prezzi_predefiniti', 'quota_iscrizione', 'UPDATE'), 'authenticated: UPDATE su quota_iscrizione (ISC-01)');
+select ok(not has_column_privilege('anon', 'public.prezzi_predefiniti', 'quota_iscrizione', 'SELECT'), 'anon: nessun SELECT su quota_iscrizione (ISC-04)');
+select ok(not has_column_privilege('service_role', 'public.prezzi_predefiniti', 'quota_iscrizione', 'UPDATE'), 'service_role: nessun UPDATE su quota_iscrizione');
+select ok(has_column_privilege('service_role', 'public.prezzi_predefiniti', 'quota_iscrizione', 'SELECT'), 'service_role: SELECT su quota_iscrizione (cron allarme prezzi, ISC-06)');
 select ok(has_column_privilege('authenticated', 'public.prezzi_predefiniti', 'updated_at', 'UPDATE'), 'authenticated: UPDATE su updated_at');
 select ok(not has_column_privilege('authenticated', 'public.prezzi_predefiniti', 'id', 'UPDATE'), 'authenticated: nessun UPDATE su id');
 select ok(not has_table_privilege('authenticated', 'public.prezzi_predefiniti', 'INSERT'), 'authenticated: nessun INSERT');
@@ -268,6 +290,14 @@ select is(
   '42501', 'anonimo: DELETE negato'
 );
 select is((select count(*)::int from public.prezzi_predefiniti), 1, 'la riga unica c''è ancora');
+
+-- La quota di iscrizione non finisce nei costi dei bambini (ISC-03).
+select is(
+  (select count(*)::int from information_schema.columns
+    where table_schema = 'public' and table_name = 'costi_bambini' and column_name ilike '%iscrizione%'),
+  0,
+  'costi_bambini: nessuna colonna per la quota di iscrizione (parametro unico in prezzi_predefiniti)'
+);
 
 -- Cambiare i prezzi non tocca i costi dei bambini esistenti (PRZ-06, COS-03):
 -- nessun trigger sui prezzi che propaghi qualcosa a costi_bambini.

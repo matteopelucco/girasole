@@ -103,6 +103,7 @@ export function CampoImporto({
   classeCampo,
   avvisoSeVuoto,
   avvisoGettone,
+  nota,
 }: {
   name: string;
   etichetta: string;
@@ -122,6 +123,9 @@ export function CampoImporto({
   // avviso con la scritta e il campo prende un rosso tenue. Non è un errore:
   // niente `role="alert"`, niente `aria-invalid`, il salvataggio non cambia.
   avvisoGettone?: { voce: VocePrePost; abbonamento: { name: string; defaultValue: string } };
+  // Testo di spiegazione sempre visibile sotto il campo, collegato con
+  // `aria-describedby` (es. quota di iscrizione, ISC-01).
+  nota?: { testid: string; testo: string };
 }) {
   const [valore, setValore] = useState(defaultValue);
   const stato = useContext(ContestoImporti);
@@ -138,7 +142,11 @@ export function CampoImporto({
       prezzoGettone: importoPerConfronto(valore),
       prezzoAbbonamento: importoPerConfronto(valori[avvisoGettone.abbonamento.name] ?? avvisoGettone.abbonamento.defaultValue),
     });
-  const idDescrizione = errore ? idErrore : mostraAvviso ? idAvviso : mostraAvvisoGettone ? idAvvisoGettone : undefined;
+  const idNota = `${id}-nota`;
+  const idDescrizione =
+    [errore ? idErrore : mostraAvviso ? idAvviso : mostraAvvisoGettone ? idAvvisoGettone : undefined, nota ? idNota : undefined]
+      .filter(Boolean)
+      .join(' ') || undefined;
   return (
     <div className={className}>
       <Etichetta htmlFor={id} className="text-xs font-normal text-stone-600">
@@ -160,6 +168,11 @@ export function CampoImporto({
         aria-describedby={idDescrizione}
         className={cn('mt-1 w-full', classeCampo, mostraAvvisoGettone && 'border-danger-border bg-danger-soft')}
       />
+      {nota && (
+        <p id={idNota} data-testid={nota.testid} className="mt-1 text-xs text-stone-600">
+          {nota.testo}
+        </p>
+      )}
       {mostraAvvisoGettone && avvisoGettone && (
         <p
           id={idAvvisoGettone}
