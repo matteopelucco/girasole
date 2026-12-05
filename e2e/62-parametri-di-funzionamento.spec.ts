@@ -610,6 +610,9 @@ test.describe('62 — Prezzi', () => {
       await compilaPrezzi(page, { quota_iscrizione: '9999,99' });
       await salvaPrezzi(page);
       await expect.poll(async () => (await leggiPrezzi(db!)).quota_iscrizione).toBe(9999.99);
+      // Ricarico: il form si riallinea ai valori del server prima di riscrivere.
+      await page.reload();
+      await expect(campoPrezzo(page, 'quota_iscrizione')).toHaveValue('9999,99');
       await compilaPrezzi(page, { quota_iscrizione: '112.50' });
       await salvaPrezzi(page);
       await expect.poll(async () => (await leggiPrezzi(db!)).quota_iscrizione).toBe(112.5);

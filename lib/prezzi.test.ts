@@ -218,7 +218,7 @@ const prezziCompleti = () => ({
   quota_iscrizione: 112,
 });
 
-const sezione =(nome: string, tipo: string | null | undefined, extra: { attiva?: boolean } = {}) => ({
+const sezione = (nome: string, tipo: string | null | undefined, extra: { attiva?: boolean } = {}) => ({
   id: `id-${nome}`,
   nome,
   tipo,
