@@ -1496,7 +1496,8 @@ test.describe('60 — Pagamenti bambino', () => {
       await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
       await expect(rigaMese(page, `${ANNO_RIF}-09`)).toBeVisible();
       await expect(page.locator('tr[id^="quota-iscrizione-"]')).toHaveCount(0);
-      await expect(rigaTotaleRichiesto(page)).not.toContainText('112,00 €');
+      // Senza mesi né quota il piede del totale non c'è: la quota non entra in nessun totale.
+      await expect(page.getByText('di cui quota di iscrizione')).toHaveCount(0);
 
       await inserisciQuota(adminDb!, bambino, ANNO_RIF, { stato: 'corretto', importo_atteso: 112 });
       await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
