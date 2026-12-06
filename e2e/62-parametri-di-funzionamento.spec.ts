@@ -27,6 +27,7 @@ import {
 import { accediComeAdminDb, creaBambinoFixture, eliminaBambinoFixture } from './fixture-bambino';
 import {
   PREZZI_INIZIALI,
+  colonneRigaCosti,
   creaSezioneConTipo,
   formatta,
   idBambinoPerCognome,
@@ -52,6 +53,7 @@ import {
   creaBambinoDaForm,
   erroriPrezzi,
   formCosti,
+  notaQuotaIscrizione,
   pulsanteSalvaPrezzi,
   salvaPrezzi,
   sezionePrezzi,
@@ -282,7 +284,7 @@ test.describe('62 — Prezzi', () => {
       await scriviPrezzi(db!, PREZZI_INIZIALI);
     });
 
-    test('PRZ-01: l\'admin vede la sezione "Prezzi" con gli otto campi', async ({ page }) => {
+    test('PRZ-01: l\'admin vede la sezione "Prezzi" con i nove campi', async ({ page }) => {
       await page.goto(PERCORSO);
 
       const sezione = sezionePrezzi(page);
@@ -299,11 +301,12 @@ test.describe('62 — Prezzi', () => {
         abbonamento_post_asilo: '70,00',
         gettone_pre_asilo: '7,00',
         gettone_post_asilo: '7,00',
+        quota_iscrizione: '112,00',
       };
       for (const campo of Object.keys(attesi) as (keyof Prezzi)[]) {
         await expect(campoPrezzo(page, campo), ETICHETTE_PREZZI[campo]).toHaveValue(attesi[campo]);
       }
-      await expect(sezione.getByRole('textbox')).toHaveCount(8);
+      await expect(sezione.getByRole('textbox')).toHaveCount(9);
       await expect(pulsanteSalvaPrezzi(page)).toBeVisible();
       await nessunaViolazioneA11yGrave(page);
     });
@@ -576,6 +579,101 @@ test.describe('62 — Prezzi', () => {
           return [p.gettone_pre_asilo, p.gettone_post_asilo];
         })
         .toEqual([70.01, 50.01]);
+    });
+
+    // --- Quota di iscrizione (issue #440, ISC-01..ISC-03) ---------------------
+
+    test('ISC-01: la quota di iscrizione vale 112,00, spiega cos\'è e accetta 0', async ({ page }) => {
+      await page.goto(PERCORSO);
+      const quota = campoPrezzo(page, 'quota_iscrizione');
+      await expect(quota).toHaveValue('112,00');
+
+      // Accanto o sotto il campo: importo annuale uguale per tutti, 0 = nessuna quota.
+      const nota = notaQuotaIscrizione(page);
+      await expect(nota).toBeVisible();
+      await expect(nota).toContainText('annuale');
+      await expect(nota).toContainText('tutti i bambini');
+      await expect(nota).toContainText('nessuna quota di iscrizione');
+      await expect(quota).toHaveAccessibleDescription(/nessuna quota di iscrizione/);
+      await nessunaViolazioneA11yGrave(page);
+
+      // "0" è accettato e dopo il ricaricamento il campo mostra 0,00.
+      await quota.fill('0');
+      await salvaPrezzi(page);
+      await expect(sezionePrezzi(page).getByText('Prezzi salvati', { exact: true })).toBeVisible();
+      await expect(erroriPrezzi(page)).toHaveCount(0);
+      await expect.poll(async () => (await leggiPrezzi(db!)).quota_iscrizione).toBe(0);
+      await page.reload();
+      await expect(campoPrezzo(page, 'quota_iscrizione')).toHaveValue('0,00');
+
+      // Come ogni prezzo: virgola o punto, due decimali, fino a 9999,99.
+      await compilaPrezzi(page, { quota_iscrizione: '9999,99' });
+      await salvaPrezzi(page);
+      await expect.poll(async () => (await leggiPrezzi(db!)).quota_iscrizione).toBe(9999.99);
+      // Ricarico: il form si riallinea ai valori del server prima di riscrivere.
+      await page.reload();
+      await expect(campoPrezzo(page, 'quota_iscrizione')).toHaveValue('9999,99');
+      await compilaPrezzi(page, { quota_iscrizione: '112.50' });
+      await salvaPrezzi(page);
+      await expect.poll(async () => (await leggiPrezzi(db!)).quota_iscrizione).toBe(112.5);
+      await page.reload();
+      await expect(campoPrezzo(page, 'quota_iscrizione')).toHaveValue('112,50');
+    });
+
+    test('ISC-02: la quota di iscrizione vuota o non valida è rifiutata, "vuoto" non è "0"', async ({ page }) => {
+      test.slow();
+      for (const valore of ['', 'abc', '-1', '6,555', '10000']) {
+        await page.goto(PERCORSO);
+        // Insieme a un altro prezzo valido: il salvataggio è tutto o niente.
+        await compilaPrezzi(page, { retta_materna: '170', quota_iscrizione: valore });
+        await salvaPrezzi(page);
+
+        await expect(erroriPrezzi(page), `valore "${valore}"`).toContainText(MESSAGGIO_IMPORTO_NON_VALIDO);
+        await expect(campoPrezzo(page, 'quota_iscrizione'), `valore "${valore}"`).toHaveAttribute('aria-invalid', 'true');
+        await expect(sezionePrezzi(page).getByText('Prezzi salvati', { exact: true })).toHaveCount(0);
+
+        // Nessun prezzo salvato (neanche la retta valida); il vuoto non è diventato 0.
+        const dopo = await leggiPrezzi(db!);
+        expect([dopo.quota_iscrizione, dopo.retta_materna], `valore "${valore}"`).toEqual([112, 160]);
+        await page.reload();
+        await expect(campoPrezzo(page, 'quota_iscrizione')).toHaveValue('112,00');
+      }
+
+      // "0", invece, è "nessuna quota": accettato.
+      await page.goto(PERCORSO);
+      await compilaPrezzi(page, { quota_iscrizione: '0' });
+      await salvaPrezzi(page);
+      await expect(sezionePrezzi(page).getByText('Prezzi salvati', { exact: true })).toBeVisible();
+      await expect.poll(async () => (await leggiPrezzi(db!)).quota_iscrizione).toBe(0);
+    });
+
+    test('ISC-03: la quota di iscrizione non viene copiata nella scheda del bambino', async ({ page }) => {
+      const materna = await creaSezioneConTipo(db!, 'materna');
+      const cognome = `E2eIsc03${Date.now()}`;
+      try {
+        // Valore diverso dagli altri, così una copia sbagliata si vedrebbe.
+        await scriviPrezzi(db!, { quota_iscrizione: 123.45 });
+        await creaBambinoDaForm(page, cognome, materna.nome);
+        const id = await idBambinoPerCognome(db!, cognome);
+        await expect.poll(async () => (await leggiCosti(db!, id)) !== null).toBe(true);
+
+        // Nessuna colonna della quota nella riga dei costi...
+        const colonne = await colonneRigaCosti(db!, id);
+        expect(colonne.filter((c) => /iscrizione/i.test(c))).toEqual([]);
+        // ...e la creazione ha copiato solo gli altri prezzi (retta della sezione).
+        expect((await leggiCosti(db!, id))?.prezzo_mensile).toBe((await leggiPrezzi(db!)).retta_materna);
+
+        // La scheda Costi non contiene nessuna quota di iscrizione, né il suo valore.
+        await page.goto(`/admin/bambini/${id}`);
+        await expect(formCosti(page)).toBeVisible();
+        await expect(page.locator('main').getByText(/iscrizione/i)).toHaveCount(0);
+        for (const campo of await page.locator('main').getByRole('textbox').all()) {
+          await expect(campo).not.toHaveValue('123,45');
+        }
+        await nessunaViolazioneA11yGrave(page);
+      } finally {
+        await pulisciSezioneEBambini(db!, materna.id, [cognome]);
+      }
     });
 
     test('PRZ-10: a livello di database la riga è una sola e solo l\'admin la usa', async () => {

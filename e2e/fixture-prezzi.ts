@@ -35,6 +35,7 @@ export type Prezzi = {
   abbonamento_post_asilo: number;
   gettone_pre_asilo: number;
   gettone_post_asilo: number;
+  quota_iscrizione: number; // nono prezzo (issue #440, ISC-01): NON si copia nei costi del bambino
 };
 
 // Valori iniziali della migration (specs/62, "Sezione Prezzi").
@@ -47,6 +48,7 @@ export const PREZZI_INIZIALI: Prezzi = {
   abbonamento_post_asilo: 70,
   gettone_pre_asilo: 7,
   gettone_post_asilo: 7,
+  quota_iscrizione: 112,
 };
 
 const COLONNE_PREZZI = Object.keys(PREZZI_INIZIALI) as (keyof Prezzi)[];
@@ -165,6 +167,14 @@ export async function leggiCosti(db: SupabaseClient, bambinoId: string): Promise
     gettone_post_asilo: Number(data.gettone_post_asilo),
     email_promemoria: (data.email_promemoria as string | null) ?? null,
   };
+}
+
+// Nomi di tutte le colonne della riga dei costi di un bambino (select *), per
+// verificare che non ci sia nessuna colonna della quota di iscrizione (ISC-03).
+export async function colonneRigaCosti(db: SupabaseClient, bambinoId: string): Promise<string[]> {
+  const { data, error } = await db.from('costi_bambini').select('*').eq('bambino_id', bambinoId).maybeSingle();
+  if (error || !data) throw new Error(`Lettura dei costi non riuscita: ${error?.message ?? 'nessuna riga'}`);
+  return Object.keys(data);
 }
 
 // Scrive a mano una riga di costi con valori noti (come farebbe l'admin dalla scheda).
