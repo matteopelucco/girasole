@@ -1432,8 +1432,8 @@ test.describe('60 — Pagamenti bambino', () => {
       const piede = rigaTotaleRichiesto(page);
       await expect(piede).toContainText('922,00 €');
       await expect(piede).toContainText('di cui quota di iscrizione 112,00 €');
-      await expect(page.getByRole('row', { name: /settembre 2020/ }).getByRole('cell', { name: '410,00 €', exact: true })).toBeVisible();
-      await expect(page.getByRole('row', { name: /ottobre 2020/ }).getByRole('cell', { name: '400,00 €', exact: true })).toBeVisible();
+      await expect(page.getByRole('row', { name: /settembre 2020/ }).getByRole('cell', { name: '410,00 €', exact: true }).last()).toBeVisible();
+      await expect(page.getByRole('row', { name: /ottobre 2020/ }).getByRole('cell', { name: '400,00 €', exact: true }).last()).toBeVisible();
       await expect(page.getByRole('row', { name: /settembre 2020/ })).not.toContainText('522,00');
       await nessunaViolazioneA11yGrave(page);
     });
