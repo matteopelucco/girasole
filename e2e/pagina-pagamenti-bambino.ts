@@ -306,7 +306,6 @@ export async function apriModificaImporti(
 
 // --- Quota di iscrizione (specs/60 ISC-07..ISC-15, specs/59 ISC-16..ISC-22; issue #441) ---
 //
-// Attesi dall'implementazione (nomi da rispettare):
 //   * tabella `quote_iscrizione` (bambino_id, anno_inizio, stato 'in_attesa' |
 //     'corretto' | 'importo_diverso', importo_atteso, importo_ricevuto,
 //     nota_bonifico, nota, registrata_da_nome, registrata_il): l'admin (anon key,

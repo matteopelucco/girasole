@@ -239,22 +239,23 @@ export default async function PagamentiBambinoPage(
   // Quota di iscrizione dell'anno (specs/60, ISC-07..ISC-15): la registrazione
   // di questo bambino, se c'è, e il prezzo attuale di "Prezzi" (null se manca o
   // non si legge: la riga non si inventa un importo).
-  const registrazione = bambino
-    ? ((
-        await supabase
-          .from('quote_iscrizione')
-          .select(COLONNE_QUOTA)
-          .eq('bambino_id', bambino.id)
-          .eq('anno_inizio', anno)
-          .maybeSingle()
-      ).data ?? null)
+  const letturaQuota = bambino
+    ? await supabase
+        .from('quote_iscrizione')
+        .select(COLONNE_QUOTA)
+        .eq('bambino_id', bambino.id)
+        .eq('anno_inizio', anno)
+        .maybeSingle()
     : null;
+  // Un errore di lettura non vale "nessuna riga": si mostra l'errore.
+  const erroreLetturaQuota = letturaQuota?.error != null;
+  const registrazione = letturaQuota?.data ?? null;
   const prezzoQuota = bambino
     ? ((await supabase.from('prezzi_predefiniti').select('quota_iscrizione').eq('id', true).maybeSingle()).data
         ?.quota_iscrizione ?? null)
     : null;
   const prezzoAttuale = prezzoQuota === null ? null : Number(prezzoQuota);
-  const esitoQuota = bambino
+  const esitoQuota = bambino && !erroreLetturaQuota
     ? esitoRigaQuota({
         registrazione,
         bambinoAttivo: bambino.attiva,
@@ -402,6 +403,20 @@ export default async function PagamentiBambinoPage(
                   </TabellaRiga>
                 </TabellaIntestazione>
                 <TabellaCorpo separatori>
+                  {erroreLetturaQuota && (
+                    <TabellaRiga>
+                      <TabellaCella
+                        allinea="sinistra"
+                        colSpan={ETICHETTE_VOCI.length + 4}
+                        data-testid="quota-errore-lettura"
+                        className="px-1.5 py-2 text-xs"
+                      >
+                        <Avviso tono="errore" className="p-2 text-xs">
+                          Non riesco a leggere la quota di iscrizione. Ricarica la pagina; se resta, riprova più tardi.
+                        </Avviso>
+                      </TabellaCella>
+                    </TabellaRiga>
+                  )}
                   {esitoQuota === 'non_impostata' && (
                     <TabellaRiga>
                       <TabellaCella

@@ -227,14 +227,14 @@ select is(pg_temp.write_as(null,
   $q$insert into public.quote_iscrizione (bambino_id, anno_inizio) values ('c0000000-0000-0000-0000-000000000002', 2026)$q$),
   '42501', 'anonimo: non può inserire');
 
-select pg_temp.write_as('a0000000-0000-0000-0000-000000000002',
-  $q$update public.quote_iscrizione set stato = 'in_attesa', importo_atteso = null, nota = 'manomessa'$q$);
-select pg_temp.write_as('a0000000-0000-0000-0000-000000000004',
-  $q$update public.quote_iscrizione set stato = 'in_attesa', importo_atteso = null, nota = 'manomessa'$q$);
-select pg_temp.write_as(null,
-  $q$update public.quote_iscrizione set stato = 'in_attesa', importo_atteso = null, nota = 'manomessa'$q$);
-select pg_temp.write_as('a0000000-0000-0000-0000-000000000002', $q$delete from public.quote_iscrizione$q$);
-select pg_temp.write_as('a0000000-0000-0000-0000-000000000004', $q$delete from public.quote_iscrizione$q$);
+do $do$ begin perform pg_temp.write_as('a0000000-0000-0000-0000-000000000002',
+  $q$update public.quote_iscrizione set stato = 'in_attesa', importo_atteso = null, nota = 'manomessa'$q$); end $do$;
+do $do$ begin perform pg_temp.write_as('a0000000-0000-0000-0000-000000000004',
+  $q$update public.quote_iscrizione set stato = 'in_attesa', importo_atteso = null, nota = 'manomessa'$q$); end $do$;
+do $do$ begin perform pg_temp.write_as(null,
+  $q$update public.quote_iscrizione set stato = 'in_attesa', importo_atteso = null, nota = 'manomessa'$q$); end $do$;
+do $do$ begin perform pg_temp.write_as('a0000000-0000-0000-0000-000000000002', $q$delete from public.quote_iscrizione$q$); end $do$;
+do $do$ begin perform pg_temp.write_as('a0000000-0000-0000-0000-000000000004', $q$delete from public.quote_iscrizione$q$); end $do$;
 select is(
   (select array[stato, importo_atteso::text, nota] from public.quote_iscrizione
     where id = 'f0000000-0000-0000-0000-000000000001'),

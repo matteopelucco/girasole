@@ -102,6 +102,7 @@ export function VerificaBonifico({
     avviaReset(async () => {
       const risultato = await resettaVerifica(ESITO_INIZIALE, new FormData());
       setEsitoReset(risultato);
+      setAvvisaGestioneManuale(false);
       if (risultato.ok && statoAttuale === 'importo_errato') {
         setAvvisaControlloConguagli(true);
       }

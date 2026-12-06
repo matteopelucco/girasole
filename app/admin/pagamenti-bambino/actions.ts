@@ -437,7 +437,6 @@ export async function marcaQuotaImportoDiverso(
   _stato: EsitoAzione,
   formData: FormData
 ): Promise<EsitoAzione> {
-  await requireAdmin();
   const importo = formData.get('importo_ricevuto');
   const nota = formData.get('nota');
   const importoValido = validaImportoRicevuto(typeof importo === 'string' ? importo : '');
