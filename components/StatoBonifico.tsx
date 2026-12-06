@@ -32,7 +32,7 @@ export function StatoBonifico({
   }
   return (
     <p className="text-xs text-amber-700">
-      Bonifico ricevuto (importo diverso): {formattaImporto(importoRicevuto ?? 0)} invece di {formattaImporto(totale)} —{' '}
+      Bonifico ricevuto (importo diverso): {formattaImporto(importoRicevuto ?? 0)} € invece di {formattaImporto(totale)} € —{' '}
       {nota} — verificato da {verificatoDaNome} il {quando}
     </p>
   );

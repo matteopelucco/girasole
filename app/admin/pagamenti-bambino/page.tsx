@@ -129,7 +129,7 @@ function RigaQuota({
   const quando = registrazione?.registrata_il ? dataEOra(registrazione.registrata_il) : null;
   return (
     <TabellaRiga id={`quota-iscrizione-${anno}`} className={registrata ? 'scroll-mt-4 bg-emerald-50/40' : 'scroll-mt-4'}>
-      <TabellaCella allinea="sinistra" className="px-1.5 py-2 align-top text-sm font-medium">
+      <TabellaCella allinea="sinistra" className="break-words px-1.5 py-2 align-top text-sm font-medium">
         Quota di iscrizione {annoEtichetta}
       </TabellaCella>
       <TabellaCella allinea="sinistra" colSpan={ETICHETTE_VOCI.length} className="px-1.5 py-2 align-top text-xs text-stone-600">
@@ -303,9 +303,10 @@ export default async function PagamentiBambinoPage(
         </div>
 
         <form method="get" className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-1">
+          {/* Il menu prende la larghezza dell'opzione più lunga: su telefono non deve superare la pagina. */}
+          <div className="flex min-w-0 max-w-full flex-col gap-1">
             <Etichetta htmlFor="bambino">Bambino</Etichetta>
-            <Selezione id="bambino" name="bambino" defaultValue={bambino?.id ?? ''} className="min-w-[16rem] bg-white">
+            <Selezione id="bambino" name="bambino" defaultValue={bambino?.id ?? ''} className="min-w-[16rem] max-w-full bg-white">
               <option value="">— Seleziona —</option>
               {(bambini ?? []).map((b) => (
                 <option key={b.id} value={b.id}>
