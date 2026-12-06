@@ -8,6 +8,7 @@ import { ModificaImporti } from '@/components/ModificaImporti';
 import { NotaPagamento } from '@/components/NotaPagamento';
 import { StoricoModifiche } from '@/components/StoricoModifiche';
 import { VerificaBonifico } from '@/components/VerificaBonifico';
+import { Avviso } from '@/components/ui/avviso';
 import { Etichetta } from '@/components/ui/etichetta';
 import { EtichettaPillola } from '@/components/ui/etichetta-pillola';
 import { Pulsante } from '@/components/ui/pulsante';
@@ -25,17 +26,22 @@ import {
   etichettaAnnoScolastico,
   mesiAnnoScolastico,
   statoPagamento,
-  totaleRichiesto,
   vociComunicazione,
+  type StatoPagamento,
 } from '@/lib/pagamentiBambino';
+import { esitoRigaQuota, importoQuota, quotaPagata, statoQuotaInBreve, totaleAnnoConQuota, type StatoQuota } from '@/lib/quotaIscrizione';
 import { valoriDaComunicazione, type ModificaStorico } from '@/lib/modificaImporti';
 import { annullaComunicazioneRetta } from '@/app/admin/rette/actions';
 import {
   marcaBonificoCorretto,
   marcaBonificoImportoErrato,
+  marcaQuotaCorretta,
+  marcaQuotaImportoDiverso,
   modificaImportiComunicazione,
   resettaVerificaBonifico,
+  resettaVerificaQuota,
   salvaNotaPagamento,
+  salvaNotaQuota,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -56,6 +62,9 @@ const LARGHEZZE_COLONNE: Record<string, string> = {
   'Credito/Debito': 'w-[5rem]',
 };
 
+const COLONNE_QUOTA =
+  'stato, importo_atteso, importo_ricevuto, nota_bonifico, nota, registrata_da_nome, registrata_il';
+
 const COLONNE_COMUNICAZIONE =
   'id, mese, retta_mensile, marca_da_bollo, costo_pasti, conguaglio_pasti, costo_pre_asilo, costo_post_asilo, gettoni_pre_asilo, numero_gettoni_pre_asilo, gettoni_post_asilo, numero_gettoni_post_asilo, costi_extra, note_costi_extra, credito_debito, nota_credito_debito, totale, inviata_il, bonifico_stato, bonifico_importo_ricevuto, bonifico_nota, bonifico_verificato_da_nome, bonifico_verificato_il, nota_pagamento, modificata_il, modificata_da_nome, totale_mail';
 
@@ -66,6 +75,120 @@ function Sezione({ titolo, children }: { titolo: string; children: ReactNode }) 
       <h3 className="text-sm font-semibold text-stone-900">{titolo}</h3>
       {children}
     </section>
+  );
+}
+
+// Etichetta dello stato del bonifico (e "Nota" se c'è una nota privata), uguale
+// per i mesi e per la quota di iscrizione.
+function PillolaStato({ stato, conNota }: { stato: StatoPagamento['bonifico']; conNota: boolean }) {
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1">
+      <EtichettaPillola tono={stato.tono}>{stato.etichetta}</EtichettaPillola>
+      {conNota && (
+        <EtichettaPillola tono="neutro" className="inline-flex items-center gap-1">
+          <IconaNota className="h-3 w-3" />
+          Nota
+        </EtichettaPillola>
+      )}
+    </div>
+  );
+}
+
+type RegistrazioneQuotaDb = {
+  stato: StatoQuota;
+  importo_atteso: number | string | null;
+  importo_ricevuto: number | string | null;
+  nota_bonifico: string | null;
+  nota: string | null;
+  registrata_da_nome: string | null;
+  registrata_il: string | null;
+};
+
+// Riga della quota di iscrizione, sopra settembre (specs/60, ISC-07, ISC-10):
+// importo, stato e "Gestisci" con la stessa finestra dei mesi, ma senza voci,
+// importi da modificare né invio da annullare (non ha comunicazione propria).
+// Il bonifico è separato dalle rette: l'importo conta solo nel totale
+// dell'anno.
+function RigaQuota({
+  bambino,
+  anno,
+  registrazione,
+  importo,
+  prezzoAttuale,
+}: {
+  bambino: { id: string; nome: string };
+  anno: number;
+  registrazione: RegistrazioneQuotaDb | null;
+  importo: number | null;
+  prezzoAttuale: number | null;
+}) {
+  const stato = statoQuotaInBreve({ stato: registrazione?.stato ?? 'in_attesa', nota: registrazione?.nota ?? null });
+  const annoEtichetta = etichettaAnnoScolastico(anno);
+  const diverso = registrazione?.stato === 'importo_diverso' && registrazione.importo_ricevuto !== null;
+  const registrata = registrazione !== null && quotaPagata(registrazione.stato);
+  const quando = registrazione?.registrata_il ? dataEOra(registrazione.registrata_il) : null;
+  return (
+    <TabellaRiga id={`quota-iscrizione-${anno}`} className={registrata ? 'scroll-mt-4 bg-emerald-50/40' : 'scroll-mt-4'}>
+      <TabellaCella allinea="sinistra" className="px-1.5 py-2 align-top text-sm font-medium">
+        Quota di iscrizione {annoEtichetta}
+      </TabellaCella>
+      <TabellaCella allinea="sinistra" colSpan={ETICHETTE_VOCI.length} className="px-1.5 py-2 align-top text-xs text-stone-600">
+        <p>Bonifico separato dalle rette mensili</p>
+        {diverso && <p className="text-amber-800">Ricevuti {formattaImporto(Number(registrazione.importo_ricevuto))} €</p>}
+      </TabellaCella>
+      <TabellaCella allinea="destra" className="whitespace-nowrap px-1.5 py-2 align-top text-sm font-bold tabular-nums text-stone-900">
+        {importo !== null ? `${formattaImporto(importo)} €` : '—'}
+      </TabellaCella>
+      <TabellaCella allinea="sinistra" data-testid="stato-pagamento" className="px-2 py-2 align-top text-xs">
+        <PillolaStato stato={stato} conNota={stato.conNota} />
+      </TabellaCella>
+      <TabellaCella allinea="sinistra" className="px-1.5 py-2 align-top">
+        <GestionePagamento
+          ancora={`quota-iscrizione-${anno}`}
+          titolo={`Quota di iscrizione di ${bambino.nome}, ${annoEtichetta}`}
+          nomePulsante={`Gestisci quota di iscrizione ${annoEtichetta}`}
+        >
+          <div className="space-y-0.5">
+            <p className="font-semibold text-stone-900">
+              Importo atteso: {importo !== null ? `${formattaImporto(importo)} €` : '—'}
+            </p>
+            {registrata && registrazione ? (
+              <p className="text-xs text-emerald-800">
+                {quando && `Registrata il ${quando.data} alle ${quando.ora} da ${registrazione.registrata_da_nome}`}
+              </p>
+            ) : (
+              <p className="text-xs text-stone-600">Non ancora registrata: l&apos;importo si salva alla registrazione.</p>
+            )}
+          </div>
+
+          <Sezione titolo="Bonifico">
+            <div className="text-xs">
+              <VerificaBonifico
+                bambinoId={bambino.id}
+                bambinoNome={bambino.nome}
+                totale={importo ?? prezzoAttuale ?? 0}
+                stato={registrazione?.stato === 'importo_diverso' ? 'importo_errato' : (registrazione?.stato ?? 'in_attesa')}
+                importoRicevuto={registrazione?.importo_ricevuto != null ? Number(registrazione.importo_ricevuto) : null}
+                nota={registrazione?.nota_bonifico ?? null}
+                verificatoDaNome={registrazione?.registrata_da_nome ?? null}
+                verificatoIl={registrazione?.registrata_il ?? null}
+                marcaCorretto={marcaQuotaCorretta.bind(null, bambino.id, anno)}
+                marcaImportoErrato={marcaQuotaImportoDiverso.bind(null, bambino.id, anno)}
+                resettaVerifica={resettaVerificaQuota.bind(null, bambino.id, anno)}
+              />
+            </div>
+          </Sezione>
+
+          <Sezione titolo="Nota">
+            <NotaPagamento
+              notaIniziale={registrazione?.nota ?? null}
+              nomeCampo={`Nota per ${bambino.nome}, ${annoEtichetta}`}
+              salva={salvaNotaQuota.bind(null, bambino.id, anno)}
+            />
+          </Sezione>
+        </GestionePagamento>
+      </TabellaCella>
+    </TabellaRiga>
   );
 }
 
@@ -112,6 +235,36 @@ export default async function PagamentiBambinoPage(
       ).data ?? [])
     : [];
   const comunicazionePerMese = new Map(comunicazioni.map((c) => [c.mese as string, c]));
+
+  // Quota di iscrizione dell'anno (specs/60, ISC-07..ISC-15): la registrazione
+  // di questo bambino, se c'è, e il prezzo attuale di "Prezzi" (null se manca o
+  // non si legge: la riga non si inventa un importo).
+  const registrazione = bambino
+    ? ((
+        await supabase
+          .from('quote_iscrizione')
+          .select(COLONNE_QUOTA)
+          .eq('bambino_id', bambino.id)
+          .eq('anno_inizio', anno)
+          .maybeSingle()
+      ).data ?? null)
+    : null;
+  const prezzoQuota = bambino
+    ? ((await supabase.from('prezzi_predefiniti').select('quota_iscrizione').eq('id', true).maybeSingle()).data
+        ?.quota_iscrizione ?? null)
+    : null;
+  const prezzoAttuale = prezzoQuota === null ? null : Number(prezzoQuota);
+  const esitoQuota = bambino
+    ? esitoRigaQuota({
+        registrazione,
+        bambinoAttivo: bambino.attiva,
+        annoInizio: anno,
+        annoRiferimento,
+        prezzoAttuale,
+      })
+    : 'nessuna';
+  const importoDellaQuota = esitoQuota === 'riga' ? importoQuota(registrazione, prezzoAttuale) : null;
+  const totaleAnno = totaleAnnoConQuota(comunicazioni, importoDellaQuota);
 
   // Storico delle modifiche degli importi (PAG-08), dalla più recente.
   const storicoPerComunicazione = new Map<string, ModificaStorico[]>();
@@ -249,6 +402,32 @@ export default async function PagamentiBambinoPage(
                   </TabellaRiga>
                 </TabellaIntestazione>
                 <TabellaCorpo separatori>
+                  {esitoQuota === 'non_impostata' && (
+                    <TabellaRiga>
+                      <TabellaCella
+                        allinea="sinistra"
+                        colSpan={ETICHETTE_VOCI.length + 4}
+                        data-testid="quota-non-impostata"
+                        className="px-1.5 py-2 text-xs"
+                      >
+                        <Avviso tono="attenzione" className="p-2 text-xs">
+                          Quota di iscrizione non impostata: senza il prezzo la riga della quota non compare.{' '}
+                          <Link href="/admin/parametri-funzionamento" className="underline">
+                            Prezzi
+                          </Link>
+                        </Avviso>
+                      </TabellaCella>
+                    </TabellaRiga>
+                  )}
+                  {esitoQuota === 'riga' && (
+                    <RigaQuota
+                      bambino={{ id: bambino.id, nome: `${bambino.nome} ${bambino.cognome}` }}
+                      anno={anno}
+                      registrazione={registrazione}
+                      importo={importoDellaQuota}
+                      prezzoAttuale={prezzoAttuale}
+                    />
+                  )}
                   {mesi.map((mese) => {
                     const comunicazione = comunicazionePerMese.get(mese);
                     const meseEtichetta = formattaMeseItaliano(mese);
@@ -314,18 +493,14 @@ export default async function PagamentiBambinoPage(
                               >
                                 {stato.comunicazione.testo} {dataEOra(stato.comunicazione.istante).data}
                               </div>
-                              <div className="mt-1 flex flex-wrap items-center gap-1">
-                                <EtichettaPillola tono={stato.bonifico.tono}>{stato.bonifico.etichetta}</EtichettaPillola>
-                                {stato.conNota && (
-                                  <EtichettaPillola tono="neutro" className="inline-flex items-center gap-1">
-                                    <IconaNota className="h-3 w-3" />
-                                    Nota
-                                  </EtichettaPillola>
-                                )}
-                              </div>
+                              <PillolaStato stato={stato.bonifico} conNota={stato.conNota} />
                             </TabellaCella>
                             <TabellaCella allinea="sinistra" className="px-1.5 py-2 align-top">
-                              <GestionePagamento mese={mese} meseEtichetta={meseEtichetta} bambinoNome={bambinoNome}>
+                              <GestionePagamento
+                                ancora={`mese-${mese}`}
+                                titolo={`Pagamento di ${bambinoNome}, ${meseEtichetta}`}
+                                nomePulsante={`Gestisci ${meseEtichetta}`}
+                              >
                                 <div className="space-y-0.5">
                                   <p className="font-semibold text-stone-900">
                                     Totale del mese: {formattaImporto(Number(comunicazione.totale))} €
@@ -419,17 +594,26 @@ export default async function PagamentiBambinoPage(
                     );
                   })}
                 </TabellaCorpo>
-                {comunicazioni.length > 0 && (
+                {(comunicazioni.length > 0 || importoDellaQuota !== null) && (
                   <TabellaPiede>
                     <TabellaRiga className="border-t-2 border-stone-300 bg-stone-50">
                       <TabellaCella allinea="destra"
                         colSpan={ETICHETTE_VOCI.length + 1}
                         className="px-2 py-2 text-sm font-semibold text-stone-700"
                       >
-                        Totale richiesto ({comunicazioni.length} {comunicazioni.length === 1 ? 'mese' : 'mesi'})
+                        Totale richiesto (
+                        {comunicazioni.length > 0
+                          ? `${comunicazioni.length} ${comunicazioni.length === 1 ? 'mese' : 'mesi'}${importoDellaQuota !== null ? ' e quota di iscrizione' : ''}`
+                          : 'solo quota di iscrizione'}
+                        )
+                        {totaleAnno.diCuiQuota !== null && (
+                          <div className="text-xs font-normal text-stone-600">
+                            di cui quota di iscrizione {formattaImporto(totaleAnno.diCuiQuota)} €
+                          </div>
+                        )}
                       </TabellaCella>
                       <TabellaCella allinea="destra" className="whitespace-nowrap px-2 py-2 text-base font-bold text-stone-900">
-                        {formattaImporto(totaleRichiesto(comunicazioni))} €
+                        {formattaImporto(totaleAnno.totale)} €
                       </TabellaCella>
                       <TabellaCella colSpan={2} />
                     </TabellaRiga>

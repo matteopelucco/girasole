@@ -9,6 +9,7 @@ import { Finestra } from './ui/finestra';
 import { Pulsante } from './ui/pulsante';
 import { StatoBonifico } from './StatoBonifico';
 import { formattaImporto } from '@/lib/comunicazioneRetta';
+import { validaImportoRicevuto, validaNotaBonifico } from '@/lib/quotaIscrizione';
 
 // Verifica del bonifico di una comunicazione già inviata, nella sezione
 // "Bonifico" della finestra "Gestisci" di "Pagamenti bambino" (specs/59, specs/60) (specs/59 -
@@ -35,6 +36,12 @@ import { formattaImporto } from '@/lib/comunicazioneRetta';
 // formAction bindato su un bottone perché non servono altri campi;
 // "Importo diverso" ne ha tre, quindi niente <form>, solo ref letti al
 // click di "Conferma".
+//
+// Serve anche alla quota di iscrizione (specs/59, ISC-16..ISC-19): senza
+// `meseSuggerito` è in "modalità quota", cioè niente campo del mese, controlli
+// dell'importo e della nota con le regole della quota, e dopo "importo
+// diverso" un avviso persistente che ricorda di gestire la differenza a mano
+// dalla scheda del bambino (nessun credito/debito automatico).
 export function VerificaBonifico({
   bambinoId,
   bambinoNome,
@@ -65,8 +72,8 @@ export function VerificaBonifico({
   nota: string | null;
   verificatoDaNome: string | null;
   verificatoIl: string | null;
-  meseSuggerito: string;
-  meseMinimo: string;
+  meseSuggerito?: string;
+  meseMinimo?: string;
   marcaCorretto: (statoPrecedente: EsitoAzione, formData: FormData) => Promise<EsitoAzione>;
   marcaImportoErrato: (statoPrecedente: EsitoAzione, formData: FormData) => Promise<EsitoAzione>;
   resettaVerifica: (statoPrecedente: EsitoAzione, formData: FormData) => Promise<EsitoAzione>;
@@ -76,6 +83,8 @@ export function VerificaBonifico({
   const [esitoModale, setEsitoModale] = useState<EsitoAzione>(ESITO_INIZIALE);
   const [esitoReset, setEsitoReset] = useState<EsitoAzione>(ESITO_INIZIALE);
   const [avvisaControlloConguagli, setAvvisaControlloConguagli] = useState(false);
+  const [avvisaGestioneManuale, setAvvisaGestioneManuale] = useState(false);
+  const modoQuota = meseSuggerito === undefined;
   const [pendingCorretto, avviaCorretto] = useTransition();
   const [pendingModale, avviaModale] = useTransition();
   const [pendingReset, avviaReset] = useTransition();
@@ -99,9 +108,21 @@ export function VerificaBonifico({
     });
   }
 
+  const avvisoGestioneManuale = avvisaGestioneManuale && (
+    <Avviso tono="attenzione" className="mb-1 mt-1 p-2 text-xs">
+      <p>
+        La differenza non crea nessun credito/debito: gestiscila a mano dalla scheda di {bambinoNome} —{' '}
+        <Link href={`/admin/bambini/${bambinoId}`} className="underline">
+          vai alla scheda
+        </Link>
+      </p>
+    </Avviso>
+  );
+
   if (stato === 'corretto' || stato === 'importo_errato') {
     return (
       <div className="mt-1">
+        {avvisoGestioneManuale}
         <StatoBonifico
           stato={stato}
           totale={totale}
@@ -157,20 +178,32 @@ export function VerificaBonifico({
       setEsitoModale({ ok: false, messaggio: 'Scrivi una nota che spieghi la differenza.' });
       return;
     }
+    if (modoQuota) {
+      const controlli = [validaImportoRicevuto(importoValore), validaNotaBonifico(notaValore)];
+      const errore = controlli.find((c) => !c.ok);
+      if (errore && !errore.ok) {
+        setEsitoModale({ ok: false, messaggio: errore.messaggio });
+        return;
+      }
+    }
 
     const dati = new FormData();
     dati.set('importo_ricevuto', importoValore);
     dati.set('nota', notaValore);
-    dati.set('mese_competenza', meseRef.current?.value ?? '');
+    if (!modoQuota) dati.set('mese_competenza', meseRef.current?.value ?? '');
     avviaModale(async () => {
       const risultato = await marcaImportoErrato(ESITO_INIZIALE, dati);
       setEsitoModale(risultato);
-      if (risultato.ok) setApertoModale(false);
+      if (risultato.ok) {
+        setApertoModale(false);
+        if (modoQuota) setAvvisaGestioneManuale(true);
+      }
     });
   }
 
   return (
     <>
+      {avvisoGestioneManuale}
       {avvisaControlloConguagli && (
         <Avviso tono="attenzione" className="mt-1 p-2 text-xs">
           Hai annullato una verifica &quot;importo diverso&quot;: ricontrolla i crediti/debiti di {bambinoNome}, non
@@ -247,17 +280,19 @@ export function VerificaBonifico({
                 className="mt-1 w-full"
               />
             </label>
-            <label className="block text-xs text-stone-600">
-              Mese su cui conteggiare la differenza
-              <Campo
-                ref={meseRef}
-                type="month"
-                min={meseMinimo}
-                defaultValue={meseSuggerito}
-                aria-label="Mese su cui conteggiare la differenza"
-                className="mt-1 w-full"
-              />
-            </label>
+            {!modoQuota && (
+              <label className="block text-xs text-stone-600">
+                Mese su cui conteggiare la differenza
+                <Campo
+                  ref={meseRef}
+                  type="month"
+                  min={meseMinimo}
+                  defaultValue={meseSuggerito}
+                  aria-label="Mese su cui conteggiare la differenza"
+                  className="mt-1 w-full"
+                />
+              </label>
+            )}
             {!esitoModale.ok && (
               <Avviso tono="errore" className="p-2">
                 <p className="font-medium">{esitoModale.messaggio}</p>

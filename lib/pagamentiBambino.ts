@@ -155,7 +155,7 @@ export type StatoPagamento = {
   conNota: boolean;
 };
 
-const BONIFICO_IN_BREVE: Record<StatoBonificoRetta, StatoPagamento['bonifico']> = {
+export const BONIFICO_IN_BREVE: Record<StatoBonificoRetta, StatoPagamento['bonifico']> = {
   in_attesa: { etichetta: 'Da verificare', tono: 'neutro' },
   corretto: { etichetta: 'Pagato', tono: 'successo' },
   importo_errato: { etichetta: 'Pagato, importo diverso', tono: 'attenzione' },
