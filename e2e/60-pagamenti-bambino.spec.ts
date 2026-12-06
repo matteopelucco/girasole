@@ -1516,7 +1516,7 @@ test.describe('60 — Pagamenti bambino', () => {
       await page.goto(pagamentiBambinoUrl(bambino, ANNO_FISSO));
       await expect(rigaMese(page, `${ANNO_FISSO}-09`)).toBeVisible();
       await expect(page.locator('tr[id^="quota-iscrizione-"]')).toHaveCount(0);
-      await expect(rigaTotaleRichiesto(page)).not.toContainText('112,00 €');
+      await expect(page.getByText('di cui quota di iscrizione')).toHaveCount(0);
 
       // Con una registrazione, l'anno passato la mostra con stato e importo salvati.
       await inserisciQuota(adminDb!, bambino, ANNO_FISSO, { stato: 'corretto', importo_atteso: 112 });
