@@ -4,8 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
 import { calcolaDifferenzaBonifico, formattaImporto } from '@/lib/comunicazioneRetta';
 import { formattaMeseItaliano, meseDaData, oggi } from '@/lib/date';
-import { ANNO_SCOLASTICO_MINIMO, normalizzaNotaPagamento, type ComunicazioneImporti } from '@/lib/pagamentiBambino';
-import { validaImportoRicevuto, validaNotaBonifico } from '@/lib/quotaIscrizione';
+import { annoScolasticoDelMese, normalizzaNotaPagamento, type ComunicazioneImporti } from '@/lib/pagamentiBambino';
+import { annoQuotaAmmesso, validaImportoRicevuto, validaNotaBonifico } from '@/lib/quotaIscrizione';
 import { validaModificaImporti, valoriDaComunicazione, VOCI_MODIFICABILI, type ChiaveVoce } from '@/lib/modificaImporti';
 import type { EsitoAzione } from '@/components/FormConEsito';
 
@@ -352,8 +352,10 @@ const QUOTA_GIA_REGISTRATA =
   'La quota è già stata registrata da un altro utente: ricarica la pagina per vedere lo stato aggiornato.';
 const QUOTA_GIA_DA_VERIFICARE = 'La quota è già «Da verificare».';
 
-function annoQuotaValido(anno: number): boolean {
-  return Number.isInteger(anno) && anno >= ANNO_SCOLASTICO_MINIMO && anno <= 9999;
+// Dati della richiesta ricontrollati sul server: bambino come testo e anno
+// intero non oltre l'anno di riferimento (calcolato qui, come fa la pagina).
+function richiestaQuotaValida(bambinoId: unknown, anno: unknown): boolean {
+  return typeof bambinoId === 'string' && annoQuotaAmmesso(anno, annoScolasticoDelMese(meseDaData(oggi())));
 }
 
 // Prezzo attuale della quota in "Prezzi": null se manca o non si legge.
@@ -372,7 +374,7 @@ async function registraVerificaQuota(
   esito: { stato: 'corretto' | 'importo_diverso'; importoRicevuto: number | null; notaBonifico: string | null }
 ): Promise<EsitoAzione> {
   const { supabase, user, profilo } = await requireAdmin();
-  if (!annoQuotaValido(anno)) return { ok: false, messaggio: 'Anno scolastico non valido.' };
+  if (!richiestaQuotaValida(bambinoId, anno)) return { ok: false, messaggio: 'Richiesta non valida.' };
 
   const atteso = await prezzoQuota(supabase);
   if (atteso === null || atteso <= 0) {
@@ -460,7 +462,7 @@ export async function resettaVerificaQuota(
   _formData: FormData
 ): Promise<EsitoAzione> {
   const { supabase } = await requireAdmin();
-  if (!annoQuotaValido(anno)) return { ok: false, messaggio: 'Anno scolastico non valido.' };
+  if (!richiestaQuotaValida(bambinoId, anno)) return { ok: false, messaggio: 'Richiesta non valida.' };
 
   const { data, error } = await supabase
     .from('quote_iscrizione')
@@ -495,7 +497,7 @@ export async function salvaNotaQuota(
   formData: FormData
 ): Promise<EsitoAzione> {
   const { supabase } = await requireAdmin();
-  if (!annoQuotaValido(anno)) return { ok: false, messaggio: 'Anno scolastico non valido.' };
+  if (!richiestaQuotaValida(bambinoId, anno)) return { ok: false, messaggio: 'Richiesta non valida.' };
 
   const testo = formData.get('nota');
   const nota = normalizzaNotaPagamento(typeof testo === 'string' ? testo : null);

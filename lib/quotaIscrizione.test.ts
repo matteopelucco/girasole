@@ -15,6 +15,7 @@
 //   validaNotaBonifico(testo)               -> { ok: true, valore } | { ok: false, messaggio }
 import { describe, expect, it } from 'vitest';
 import {
+  annoQuotaAmmesso,
   esitoRigaQuota,
   importoQuota,
   quotaPagata,
@@ -168,5 +169,26 @@ describe('validaNotaBonifico (ISC-17, ISC-18)', () => {
 
   it('accetta una nota e toglie gli spazi ai bordi', () => {
     expect(validaNotaBonifico('  Bonifico incompleto ')).toEqual({ ok: true, valore: 'Bonifico incompleto' });
+  });
+
+  it('ammette 500 caratteri e rifiuta 501', () => {
+    expect(validaNotaBonifico('x'.repeat(500)).ok).toBe(true);
+    expect(validaNotaBonifico('x'.repeat(501))).toEqual({
+      ok: false,
+      messaggio: 'La nota può avere al massimo 500 caratteri.',
+    });
+  });
+});
+
+describe('annoQuotaAmmesso', () => {
+  it('ammette dal 2000 fino all\'anno di riferimento', () => {
+    expect(annoQuotaAmmesso(2000, 2026)).toBe(true);
+    expect(annoQuotaAmmesso(2026, 2026)).toBe(true);
+  });
+
+  it('rifiuta anni futuri, troppo vecchi, non interi o non numerici', () => {
+    for (const anno of [2027, 9999, 1999, 2026.5, Number.NaN, '2026', null, undefined]) {
+      expect(annoQuotaAmmesso(anno, 2026)).toBe(false);
+    }
   });
 });

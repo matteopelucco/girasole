@@ -42,7 +42,7 @@ begin
 end;
 $$;
 
-select plan(37);
+select plan(46);
 
 -- Helper (temporanei: spariscono con la transazione) ----------------------
 create function pg_temp.impersona(p_uid uuid) returns void
@@ -183,8 +183,9 @@ select ok(
 select ok(
   has_table_privilege('authenticated', 'public.quote_iscrizione', 'select')
   and has_table_privilege('authenticated', 'public.quote_iscrizione', 'insert')
-  and has_table_privilege('authenticated', 'public.quote_iscrizione', 'update'),
-  'authenticated ha select, insert, update'
+  and has_any_column_privilege('authenticated', 'public.quote_iscrizione', 'update')
+  and not has_table_privilege('authenticated', 'public.quote_iscrizione', 'update'),
+  'authenticated ha select, insert e update solo per colonna (non su tutta la tabella)'
 );
 select ok(
   not has_table_privilege('authenticated', 'public.quote_iscrizione', 'delete'),
@@ -258,7 +259,7 @@ select is(
   'una quota nuova è "in_attesa", senza importo atteso'
 );
 select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
-  $q$update public.quote_iscrizione set stato = 'importo_diverso', importo_atteso = 112, importo_ricevuto = 100, nota_bonifico = 'Incompleto' where id = 'f0000000-0000-0000-0000-000000000002'$q$),
+  $q$update public.quote_iscrizione set stato = 'importo_diverso', importo_atteso = 112, importo_ricevuto = 100, nota_bonifico = 'Incompleto', registrata_il = now() where id = 'f0000000-0000-0000-0000-000000000002'$q$),
   'ok', 'admin: modifica una quota');
 select is(
   (select stato from public.quote_iscrizione where id = 'f0000000-0000-0000-0000-000000000002'),
@@ -292,6 +293,35 @@ select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
 select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
   $q$update public.quote_iscrizione set importo_atteso = 10000 where id = 'f0000000-0000-0000-0000-000000000001'$q$),
   '22003', 'un importo atteso oltre 9999,99 è rifiutato');
+
+-- Colonne escluse dall'UPDATE e nuovi vincoli (revisione sicurezza)
+select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+  $q$update public.quote_iscrizione set bambino_id = 'c0000000-0000-0000-0000-000000000002' where id = 'f0000000-0000-0000-0000-000000000001'$q$),
+  '42501', 'admin: non può cambiare bambino_id (UPDATE solo su colonne)');
+select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+  $q$update public.quote_iscrizione set anno_inizio = 2025 where id = 'f0000000-0000-0000-0000-000000000001'$q$),
+  '42501', 'admin: non può cambiare anno_inizio (UPDATE solo su colonne)');
+select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+  $q$insert into public.quote_iscrizione (bambino_id, anno_inizio) values ('c0000000-0000-0000-0000-000000000002', 1999)$q$),
+  '23514', 'un anno prima del 2000 è rifiutato');
+select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+  $q$insert into public.quote_iscrizione (bambino_id, anno_inizio) values ('c0000000-0000-0000-0000-000000000002', 2101)$q$),
+  '23514', 'un anno dopo il 2100 è rifiutato');
+select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+  $q$update public.quote_iscrizione set importo_atteso = 0 where id = 'f0000000-0000-0000-0000-000000000001'$q$),
+  '23514', 'un importo atteso pari a zero è rifiutato');
+select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+  $q$update public.quote_iscrizione set importo_ricevuto = -1 where id = 'f0000000-0000-0000-0000-000000000001'$q$),
+  '23514', 'un importo ricevuto negativo è rifiutato');
+select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+  format($q$update public.quote_iscrizione set nota_bonifico = %L where id = 'f0000000-0000-0000-0000-000000000001'$q$, repeat('x', 501))),
+  '23514', 'una nota del bonifico di 501 caratteri è rifiutata');
+select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+  format($q$update public.quote_iscrizione set nota_bonifico = %L where id = 'f0000000-0000-0000-0000-000000000001'$q$, repeat('x', 500))),
+  'ok', 'una nota del bonifico di 500 caratteri è ammessa');
+select is(pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+  $q$update public.quote_iscrizione set importo_atteso = null where id = 'f0000000-0000-0000-0000-000000000001'$q$),
+  '23514', 'una quota registrata senza importo atteso è rifiutata');
 
 -- =========================================================================
 -- Eliminando il bambino spariscono le sue quote

@@ -1,5 +1,5 @@
 import { arrotonda } from './comunicazioneRetta';
-import { BONIFICO_IN_BREVE, totaleRichiesto, type StatoPagamento } from './pagamentiBambino';
+import { ANNO_SCOLASTICO_MINIMO, BONIFICO_IN_BREVE, totaleRichiesto, type StatoPagamento } from './pagamentiBambino';
 
 // Logica pura della quota di iscrizione in "Pagamenti bambino" (specs/60
 // ISC-07..ISC-15, specs/59 ISC-16..ISC-22; issue #441). Nessun I/O. Una quota
@@ -81,9 +81,23 @@ export function validaImportoRicevuto(testo: string): EsitoValidazione<number> {
   return { ok: true, valore };
 }
 
-// Nota del bonifico con importo diverso: obbligatoria.
+export const NOTA_BONIFICO_MAX = 500;
+
+// Nota del bonifico con importo diverso: obbligatoria, al massimo 500
+// caratteri (stesso limite del check nel database).
 export function validaNotaBonifico(testo: string): EsitoValidazione<string> {
   const pulita = testo.trim();
   if (pulita === '') return { ok: false, messaggio: 'Scrivi una nota che spieghi la differenza.' };
+  if (pulita.length > NOTA_BONIFICO_MAX) {
+    return { ok: false, messaggio: `La nota può avere al massimo ${NOTA_BONIFICO_MAX} caratteri.` };
+  }
   return { ok: true, valore: pulita };
+}
+
+// Anno scolastico ammesso per la quota: intero tra il minimo e l'anno di
+// riferimento (calcolato dal server), mai nel futuro.
+export function annoQuotaAmmesso(anno: unknown, annoRiferimento: number): anno is number {
+  return (
+    typeof anno === 'number' && Number.isInteger(anno) && anno >= ANNO_SCOLASTICO_MINIMO && anno <= annoRiferimento
+  );
 }
