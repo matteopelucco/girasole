@@ -303,3 +303,210 @@ export async function apriModificaImporti(
   await expect(finestra).toBeVisible();
   return finestra;
 }
+
+// --- Quota di iscrizione (specs/60 ISC-07..ISC-15, specs/59 ISC-16..ISC-22; issue #441) ---
+//
+//   * tabella `quote_iscrizione` (bambino_id, anno_inizio, stato 'in_attesa' |
+//     'corretto' | 'importo_diverso', importo_atteso, importo_ricevuto,
+//     nota_bonifico, nota, registrata_da_nome, registrata_il): l'admin (anon key,
+//     RLS) la scrive direttamente come fa l'app; `registrata_da` può restare nullo
+//     nelle righe di prova e nessun vincolo deve impedire gli inserimenti sotto;
+//   * la riga della quota è `tr#quota-iscrizione-AAAA` (AAAA = anno di inizio),
+//     sopra `tr#mese-AAAA-09`; l'etichetta "Quota di iscrizione AAAA/AAAA+1" è in
+//     una cella normale (NON un `rowheader`: i dieci `rowheader` dei mesi restano dieci);
+//     importo "112,00 €" nella sua cella, scritta "bonifico separato", cella
+//     `data-testid="stato-pagamento"` come per i mesi, pulsante "Gestisci" con
+//     nome `Gestisci quota di iscrizione AAAA/AAAA+1`;
+//   * al posto della riga, con prezzo mancante: `data-testid="quota-non-impostata"`
+//     con "Quota di iscrizione non impostata" e un link "Prezzi";
+//   * "Gestisci" apre la finestra `Quota di iscrizione di <nome cognome>, AAAA/AAAA+1`
+//     con riepilogo ("Importo atteso", stato; se registrata "Registrata il … da …"),
+//     poi h3 "Bonifico" (stesse azioni e testi dei mesi: "Bonifico da verificare",
+//     "Bonifico corretto", "Importo diverso", "Annulla verifica", "Bonifico ricevuto
+//     (importo corretto|diverso)"), poi h3 "Nota" (campo `Nota per <nome cognome>, …`,
+//     "Salva", "Nota salvata"); niente "Modifica importi" né "Annulla invio";
+//   * finestra "Importo diverso" = `Importo bonifico diverso per <nome cognome>` con
+//     'Importo ricevuto (€)' e 'Nota bonifico', SENZA il campo del mese; dopo la
+//     conferma un avviso con "a mano" e un link "vai alla scheda";
+//   * dopo "Annulla verifica" di un "importo diverso": avviso "ricontrolla i
+//     crediti/debiti" con link "vai alla scheda" (come per le rette);
+//   * in fondo, "Totale richiesto" (riga del piede) e, se la quota conta, sotto
+//     "di cui quota di iscrizione 112,00 €".
+
+export type StatoQuotaDb = 'in_attesa' | 'corretto' | 'importo_diverso';
+
+export function etichettaAnno(anno: number): string {
+  return `${anno}/${anno + 1}`;
+}
+
+export function rigaQuota(page: Page, anno: number): Locator {
+  return page.locator(`tr#quota-iscrizione-${anno}`);
+}
+
+export function bottoneGestisciQuota(riga: Locator, anno: number): Locator {
+  return riga.getByRole('button', { name: `Gestisci quota di iscrizione ${etichettaAnno(anno)}` });
+}
+
+export function finestraQuota(page: Page, bambino: BambinoFixture, anno: number): Locator {
+  return page.getByRole('dialog', {
+    name: `Quota di iscrizione di ${bambino.nomeCompleto}, ${etichettaAnno(anno)}`,
+  });
+}
+
+export function pagamentiBambinoUrl(bambino: BambinoFixture, anno: number): string {
+  return `${PERCORSO_PAGAMENTI}?bambino=${bambino.id}&anno=${anno}`;
+}
+
+// Anno di inizio dell'anno scolastico di riferimento (fuso Europe/Rome), come la pagina.
+export function annoRiferimentoRoma(): number {
+  const [anno, mese] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit' })
+    .format(new Date())
+    .split('-')
+    .map(Number);
+  return mese >= 9 ? anno : anno - 1;
+}
+
+export async function apriQuota(page: Page, bambino: BambinoFixture, anno: number): Promise<Locator> {
+  await page.goto(pagamentiBambinoUrl(bambino, anno));
+  const riga = rigaQuota(page, anno);
+  await expect(riga).toBeVisible();
+  return riga;
+}
+
+export async function apriGestioneQuota(
+  page: Page,
+  bambino: BambinoFixture,
+  anno: number
+): Promise<{ riga: Locator; finestra: Locator }> {
+  const riga = await apriQuota(page, bambino, anno);
+  await bottoneGestisciQuota(riga, anno).click();
+  const finestra = finestraQuota(page, bambino, anno);
+  await expect(finestra).toBeVisible();
+  return { riga, finestra };
+}
+
+export type CampiQuota = {
+  stato?: StatoQuotaDb;
+  importo_atteso?: number | null;
+  importo_ricevuto?: number | null;
+  nota_bonifico?: string | null;
+  nota?: string | null;
+};
+
+// Registra direttamente la quota di un bambino per un anno (come la scriverebbe l'app).
+export async function inserisciQuota(
+  db: SupabaseClient,
+  bambino: BambinoFixture,
+  anno: number,
+  campi: CampiQuota = {}
+): Promise<string> {
+  const stato = campi.stato ?? 'in_attesa';
+  const registrata = stato !== 'in_attesa';
+  const atteso = campi.importo_atteso ?? (registrata ? 112 : null);
+  const { data, error } = await db
+    .from('quote_iscrizione')
+    .insert({
+      bambino_id: bambino.id,
+      anno_inizio: anno,
+      stato,
+      importo_atteso: atteso,
+      importo_ricevuto: campi.importo_ricevuto ?? (stato === 'corretto' ? atteso : null),
+      nota_bonifico: campi.nota_bonifico ?? (stato === 'importo_diverso' ? 'Nota bonifico di prova' : null),
+      nota: campi.nota ?? null,
+      ...(registrata ? { registrata_da_nome: 'E2E', registrata_il: new Date().toISOString() } : {}),
+    })
+    .select('id')
+    .single();
+  if (error || !data) throw new Error(`Inserimento della quota di prova non riuscito: ${error?.message}`);
+  return data.id as string;
+}
+
+export type RigaQuotaDb = {
+  id: string;
+  bambino_id: string;
+  anno_inizio: number;
+  stato: StatoQuotaDb;
+  importo_atteso: string | number | null;
+  importo_ricevuto: string | number | null;
+  nota_bonifico: string | null;
+  nota: string | null;
+  registrata_da_nome: string | null;
+  registrata_il: string | null;
+};
+
+export async function leggiQuote(db: SupabaseClient, bambinoId: string): Promise<RigaQuotaDb[]> {
+  const { data, error } = await db.from('quote_iscrizione').select('*').eq('bambino_id', bambinoId);
+  if (error) throw new Error(`Lettura delle quote non riuscita: ${error.message}`);
+  return (data ?? []) as RigaQuotaDb[];
+}
+
+// Marca "importo diverso" dalla finestra della quota (senza mese di competenza).
+export async function marcaQuotaImportoDiverso(
+  page: Page,
+  gestione: Locator,
+  bambino: BambinoFixture,
+  importoRicevuto: string,
+  nota: string
+): Promise<void> {
+  await gestione.getByRole('button', { name: 'Importo diverso' }).click();
+  const popup = finestraImportoDiverso(page, bambino);
+  await expect(popup).toBeVisible();
+  await expect(popup.getByLabel('Mese su cui conteggiare la differenza')).toHaveCount(0);
+  await popup.getByLabel('Importo ricevuto (€)').fill(importoRicevuto);
+  await popup.getByLabel('Nota bonifico').fill(nota);
+  await popup.getByRole('button', { name: 'Conferma' }).click();
+  await expect(gestione.getByRole('button', { name: 'Annulla verifica' })).toBeVisible({ timeout: 20_000 });
+}
+
+// Riga del piede della tabella con "Totale richiesto".
+export function rigaTotaleRichiesto(page: Page): Locator {
+  return page.getByRole('row', { name: /Totale richiesto/ });
+}
+
+// Misure di scorrimento orizzontale della tabella e della pagina (PAG-23, ISC-07).
+export async function misureScorrimento(page: Page) {
+  return page.evaluate(() => {
+    const tabella = document.querySelector('table')!;
+    const contenitore = tabella.parentElement!;
+    return {
+      paginaScroll: document.documentElement.scrollWidth,
+      paginaLarga: document.documentElement.clientWidth,
+      contenitoreScroll: contenitore.scrollWidth,
+      contenitoreLarga: contenitore.clientWidth,
+      tabellaScroll: tabella.scrollWidth,
+      tabellaLarga: tabella.clientWidth,
+    };
+  });
+}
+
+// Comunicazione che conteneva il promemoria della quota (specs/56 ISC-28; ISC-37).
+// ASSUNZIONE sui nomi delle colonne (la spec 56 non li fissa): da confermare o
+// correggere con l'implementer.
+export async function inserisciComunicazioneConPromemoria(
+  db: SupabaseClient,
+  bambino: BambinoFixture,
+  mese: string,
+  importoPromemoria: number | null
+): Promise<string> {
+  const { data, error } = await db
+    .from('comunicazioni_retta')
+    .insert({
+      bambino_id: bambino.id,
+      mese,
+      retta_mensile: 100,
+      costo_pasti: 0,
+      conguaglio_pasti: 0,
+      costo_pre_asilo: 0,
+      costo_post_asilo: 0,
+      costi_extra: 0,
+      totale: 100,
+      email_destinatario: 'e2e-quota@example.com',
+      inviata_da_nome: 'E2E',
+      promemoria_iscrizione_incluso: importoPromemoria !== null,
+      promemoria_iscrizione_importo: importoPromemoria,
+    })
+    .select('id')
+    .single();
+  if (error || !data) throw new Error(`Inserimento della comunicazione di prova non riuscito: ${error?.message}`);
+  return data.id as string;
+}

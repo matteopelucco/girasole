@@ -23,20 +23,19 @@ process.env.CALENDARIO_ICAL_PROVA_ORIGINE ||= 'http://127.0.0.1:4318';
 const FILE_STATO_CONDIVISO =
   /(06-controllo-consistenza|13-segna-presenza|16-comunicazione-pasti-rojac)\.spec\.ts/;
 
-// File e2e che premono «Invia comunicazioni» (invio massivo delle rette, specs/56
-// e 59): quel pulsante agisce su TUTTI i bambini «da inviare» del mese, quindi
+// File e2e che premono «Invia comunicazioni» (invio massivo delle rette, specs/56): quel pulsante agisce su TUTTI i bambini «da inviare» del mese, quindi
 // due file in parallelo si «rubano» i bambini (la comunicazione parte con i
 // costi extra ancora a zero, o prima che il test li compili). Con l'invio
 // simulato (EMAIL_DRY_RUN, issue #387) questi test girano in CI: per questo
 // vanno in un solo worker, in sequenza (vedi il progetto 'chromium-rette').
-const FILE_INVIO_RETTE = /(56-comunicazione-retta-mensile|59-verifica-bonifico-retta)\.spec\.ts/;
+const FILE_INVIO_RETTE = /(56-comunicazione-retta-mensile)\.spec\.ts/;
 
 // File e2e che cambiano la riga unica dei prezzi predefiniti (specs/62, issue
-// #396, #397): 07 (allarme prezzi, crea sezioni proprie), 50 (costi iniziali alla creazione del bambino), 55 (proposta dei
-// prezzi nella scheda Costi) e 62 (sezione "Prezzi"). Ognuno la cambia e poi
+// #396, #397, #441): 07 (allarme prezzi, crea sezioni proprie), 50 (costi iniziali alla creazione del bambino), 55 (proposta dei
+// prezzi nella scheda Costi), 59 e 60 (la quota di iscrizione usa il prezzo unico) e 62 (sezione "Prezzi"). Ognuno la cambia e poi
 // la rimette com'era: in parallelo uno vedrebbe i prezzi dell'altro. Un solo
 // worker, in sequenza (vedi il progetto 'chromium-prezzi').
-const FILE_PREZZI = /(07-allarmi|50-amministrazione_base|55-costi-bambino|62-parametri-di-funzionamento)\.spec\.ts/;
+const FILE_PREZZI = /(07-allarmi|50-amministrazione_base|55-costi-bambino|59-verifica-bonifico-retta|60-pagamenti-bambino|62-parametri-di-funzionamento)\.spec\.ts/;
 
 export default defineConfig({
   testDir: './e2e',

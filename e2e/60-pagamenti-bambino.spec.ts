@@ -13,7 +13,15 @@
 // Gli scenari con dati usano un anno scolastico fisso e lontano (2020/2021,
 // `?anno=2020`), così non dipendono dalla data in cui gira la suite.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { test, expect, type BambinoFixture } from './fixture-bambino';
+import {
+  accediComeAdminDb,
+  creaBambinoFixture,
+  eliminaBambinoFixture,
+  test,
+  expect,
+  type BambinoFixture,
+} from './fixture-bambino';
+import { PREZZI_INIZIALI, ripristinaPrezzi, salvaPrezziOriginali, scriviPrezzi, type Prezzi } from './fixture-prezzi';
 import {
   clickEAttendiAzione,
   hasCredenziali,
@@ -24,28 +32,40 @@ import {
 } from './helpers';
 import { inserisciRettaConGettoni, meseCorrenteRoma, rigaRette } from './pagina-gettoni-retta';
 import {
+  annoRiferimentoRoma,
   annoScolasticoDi,
   apriGestione,
   apriGestioneMese,
+  apriGestioneQuota,
   apriModificaImporti,
   apriPagamentiBambino,
+  apriQuota,
   bottoneGestisci,
+  bottoneGestisciQuota,
   bottoneModificaImporti,
   campoMotivo,
   campoNota,
   campoVoce,
   cellaStato,
+  etichettaAnno,
   finestraGestione,
   finestraImportoDiverso,
+  finestraQuota,
+  inserisciComunicazioneConPromemoria,
   inserisciComunicazioneConVoci,
   inserisciComunicazioneDaVerificare,
+  inserisciQuota,
   leggiComunicazione,
   leggiNotaPagamento,
   leggiStorico,
   marcaImportoDiverso,
+  misureScorrimento,
   modificaViaFunzione,
+  pagamentiBambinoUrl,
   pulsanteSalvaModifica,
   rigaMese,
+  rigaQuota,
+  rigaTotaleRichiesto,
   type VociRiga,
 } from './pagina-pagamenti-bambino';
 
@@ -1185,6 +1205,406 @@ test.describe('60 — Pagamenti bambino', () => {
       const riga = await apriPagamentiBambino(page, bambino, `${ANNO_FISSO}-09`);
       await expect(cellaStato(riga).getByText('Nota', { exact: true })).toBeAttached();
       await nessunaViolazioneA11yGrave(page);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Quota di iscrizione (ISC-07..ISC-15, ISC-37; issue #441)
+  //
+  // Il prezzo `quota_iscrizione` è UNO per tutto l'asilo: il blocco è seriale, parte
+  // da 112,00 € a ogni test e rimette i prezzi com'erano alla fine. Va eseguito
+  // nel progetto 'chromium-prezzi' (playwright.config.ts, FILE_PREZZI), altrimenti
+  // il file 62 cambierebbe il prezzo mentre questi test lo leggono.
+  // Le righe di partenza si scrivono direttamente in `quote_iscrizione` (login admin,
+  // chiave anon, RLS); spariscono con il bambino (ON DELETE CASCADE).
+  // -------------------------------------------------------------------------
+  test.describe('quota di iscrizione', () => {
+    test.describe.configure({ mode: 'serial' });
+    test.use({ storageState: statoAutenticazione('admin') });
+
+    const ANNO_RIF = annoRiferimentoRoma();
+    let dbPrezzi: Awaited<ReturnType<typeof accediComeAdminDb>> = null;
+    let prezziOriginali: Prezzi | null = null;
+
+    test.beforeAll(async () => {
+      dbPrezzi = await accediComeAdminDb();
+      if (dbPrezzi) prezziOriginali = await salvaPrezziOriginali(dbPrezzi);
+    });
+
+    test.afterAll(async () => {
+      if (dbPrezzi && prezziOriginali) await ripristinaPrezzi(dbPrezzi, prezziOriginali);
+    });
+
+    test.beforeEach(async () => {
+      test.skip(!hasCredenziali('admin') || !dbPrezzi, 'richiede E2E_ADMIN_EMAIL/PASSWORD e le variabili Supabase');
+      await scriviPrezzi(dbPrezzi!, { quota_iscrizione: PREZZI_INIZIALI.quota_iscrizione });
+    });
+
+    // Un secondo bambino proprio (per confrontare chi è registrato e chi no).
+    async function conSecondoBambino(db: SupabaseClient, prova: (altro: BambinoFixture) => Promise<void>) {
+      const altro = await creaBambinoFixture(db);
+      try {
+        await prova(altro);
+      } finally {
+        await eliminaBambinoFixture(db, altro.id);
+      }
+    }
+
+    test('ISC-07: la riga della quota compare sopra settembre con importo e stato', async ({ page, bambino }) => {
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      const riga = rigaQuota(page, ANNO_RIF);
+      await expect(riga).toBeVisible();
+      await expect(riga).toContainText(`Quota di iscrizione ${etichettaAnno(ANNO_RIF)}`);
+      await expect(riga.getByRole('cell', { name: '112,00 €', exact: true })).toBeVisible();
+      await expect(cellaStato(riga).getByText('Da verificare', { exact: true })).toBeVisible();
+      await expect(bottoneGestisciQuota(riga, ANNO_RIF)).toBeVisible();
+      await expect(riga.getByText(/bonifico separato/i)).toBeVisible();
+      // Nessuna voce di mese: non è una retta.
+      await expect(riga.getByText('Non ancora comunicata')).toHaveCount(0);
+      await expect(riga.getByText(/gettoni/)).toHaveCount(0);
+
+      // È sopra la riga di settembre e i dieci mesi restano dieci.
+      const yQuota = (await riga.boundingBox())!.y;
+      const ySettembre = (await rigaMese(page, `${ANNO_RIF}-09`).boundingBox())!.y;
+      expect(yQuota).toBeLessThan(ySettembre);
+      await expect(page.getByRole('rowheader')).toHaveCount(10);
+
+      // Su desktop la tabella non scorre in orizzontale.
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      const misure = await misureScorrimento(page);
+      expect(misure.paginaScroll).toBeLessThanOrEqual(misure.paginaLarga);
+      expect(misure.contenitoreScroll).toBeLessThanOrEqual(misure.contenitoreLarga);
+      expect(misure.tabellaScroll).toBeLessThanOrEqual(misure.tabellaLarga);
+      await nessunaViolazioneA11yGrave(page);
+    });
+
+    test('ISC-07: su telefono (360 px) la riga della quota si legge e la pagina resta accessibile', async ({
+      page,
+      bambino,
+    }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      const riga = await apriQuota(page, bambino, ANNO_RIF);
+      await expect(bottoneGestisciQuota(riga, ANNO_RIF)).toBeAttached();
+      await expect(riga.getByRole('cell', { name: '112,00 €', exact: true })).toBeAttached();
+      const misure = await misureScorrimento(page);
+      expect(misure.paginaScroll).toBeLessThanOrEqual(misure.paginaLarga);
+      await nessunaViolazioneA11yGrave(page);
+    });
+
+    test('ISC-08: con quota 0 la riga non compare e il totale è quello dei soli mesi', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await scriviPrezzi(adminDb!, { quota_iscrizione: 0 });
+      await inserisciComunicazione(adminDb!, bambino, `${ANNO_RIF}-09`, { retta_mensile: 100, totale: 100 });
+
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      await expect(rigaMese(page, `${ANNO_RIF}-09`)).toBeVisible();
+      await expect(page.locator('tr[id^="quota-iscrizione-"]')).toHaveCount(0);
+      await expect(page.getByRole('row', { name: /Quota di iscrizione/ })).toHaveCount(0);
+      await expect(page.getByTestId('quota-non-impostata')).toHaveCount(0);
+      await expect(page.getByText('non impostata')).toHaveCount(0);
+      const piede = rigaTotaleRichiesto(page);
+      await expect(piede).toContainText('100,00 €');
+      await expect(piede).not.toContainText('di cui quota');
+      await nessunaViolazioneA11yGrave(page);
+    });
+
+    // ISC-09 non si può provare in e2e così com'è scritto: `quota_iscrizione` è
+    // `not null` (migration 0076) e l'admin non può cancellare la riga dei prezzi, quindi
+    // la quota "mancante" non si riproduce dal DB di test. La regola (avviso al posto
+    // della riga, registrazioni esistenti sempre visibili) è coperta dai test unit di
+    // `esitoRigaQuota` in lib/quotaIscrizione.test.ts.
+    test.fixme('ISC-09: con la quota non impostata un avviso rimanda a "Prezzi"', async ({ page, bambino }) => {
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      const avviso = page.getByTestId('quota-non-impostata');
+      await expect(avviso).toContainText('Quota di iscrizione non impostata');
+      await expect(avviso.getByRole('link', { name: 'Prezzi' })).toBeVisible();
+    });
+
+    test('ISC-10: «Gestisci» sulla riga della quota apre la finestra con riepilogo, Bonifico e Nota', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciQuota(adminDb!, bambino, ANNO_FISSO, { stato: 'corretto', importo_atteso: 112 });
+      const { riga, finestra } = await apriGestioneQuota(page, bambino, ANNO_FISSO);
+
+      // Riepilogo, poi "Bonifico", poi "Nota", in questo ordine.
+      await expect(finestra).toContainText('Importo atteso');
+      await expect(finestra).toContainText('112,00 €');
+      await expect(finestra).toContainText('E2E');
+      const bonifico = finestra.getByRole('heading', { name: 'Bonifico', level: 3 });
+      const nota = finestra.getByRole('heading', { name: 'Nota', level: 3 });
+      await expect(bonifico).toBeVisible();
+      await expect(nota).toBeVisible();
+      const yBonifico = (await bonifico.boundingBox())!.y;
+      const yNota = (await nota.boundingBox())!.y;
+      expect(yBonifico).toBeLessThan(yNota);
+      await expect(finestra.getByText('Bonifico ricevuto (importo corretto)', { exact: false })).toBeVisible();
+
+      // La quota non ha una comunicazione propria.
+      await expect(finestra.getByRole('button', { name: 'Modifica importi' })).toHaveCount(0);
+      await expect(finestra.getByRole('button', { name: 'Annulla invio' })).toHaveCount(0);
+      await nessunaViolazioneA11yGrave(page);
+
+      // Esc la chiude e il focus torna su "Gestisci".
+      await page.keyboard.press('Escape');
+      await expect(finestra).toHaveCount(0);
+      await expect(bottoneGestisciQuota(riga, ANNO_FISSO)).toBeFocused();
+    });
+
+    test('ISC-10: la finestra della quota trattiene il focus e si chiude con "Chiudi"', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciQuota(adminDb!, bambino, ANNO_FISSO);
+      const { riga, finestra } = await apriGestioneQuota(page, bambino, ANNO_FISSO);
+      await verificaFocusTrattenuto(page, finestra);
+      await finestra.getByRole('button', { name: 'Chiudi' }).click();
+      await expect(finestra).toHaveCount(0);
+      await expect(bottoneGestisciQuota(riga, ANNO_FISSO)).toBeFocused();
+    });
+
+    test('ISC-10: la finestra della quota resta aperta dopo un\'azione e mostra i dati aggiornati', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciQuota(adminDb!, bambino, ANNO_FISSO);
+      const { riga, finestra } = await apriGestioneQuota(page, bambino, ANNO_FISSO);
+      page.once('dialog', (dialog) => dialog.accept());
+      await finestra.getByRole('button', { name: 'Bonifico corretto' }).click();
+      await expect(finestra.getByText('Bonifico ricevuto (importo corretto)', { exact: false })).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(finestra).toBeVisible();
+      await expect(cellaStato(riga).getByText('Pagato', { exact: true })).toBeVisible();
+    });
+
+    test('ISC-10: nella riga lo stato dice "Da verificare", "Pagato", "Pagato, importo diverso" e "Nota"', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciQuota(adminDb!, bambino, ANNO_FISSO);
+      const riga = await apriQuota(page, bambino, ANNO_FISSO);
+      await expect(cellaStato(riga).getByText('Da verificare', { exact: true })).toBeVisible();
+      await expect(cellaStato(riga).getByText('Nota', { exact: true })).toHaveCount(0);
+
+      await adminDb!.from('quote_iscrizione').update({ nota: 'Nota privata di prova' }).eq('bambino_id', bambino.id);
+      await adminDb!
+        .from('quote_iscrizione')
+        .update({ stato: 'corretto', importo_atteso: 112, importo_ricevuto: 112, registrata_da_nome: 'E2E', registrata_il: new Date().toISOString() })
+        .eq('bambino_id', bambino.id);
+      await apriQuota(page, bambino, ANNO_FISSO);
+      await expect(cellaStato(riga).getByText('Pagato', { exact: true })).toBeVisible();
+      await expect(cellaStato(riga).getByText('Nota', { exact: true })).toBeVisible();
+
+      await adminDb!
+        .from('quote_iscrizione')
+        .update({ stato: 'importo_diverso', importo_ricevuto: 100, nota_bonifico: 'Differenza di prova' })
+        .eq('bambino_id', bambino.id);
+      await apriQuota(page, bambino, ANNO_FISSO);
+      await expect(cellaStato(riga).getByText('Pagato, importo diverso', { exact: true })).toBeVisible();
+    });
+
+    test('ISC-10: su telefono (360 px) la finestra della quota si legge senza scorrere in orizzontale', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciQuota(adminDb!, bambino, ANNO_FISSO, { nota: 'Nota breve' });
+      await page.setViewportSize({ width: 360, height: 740 });
+      const { finestra } = await apriGestioneQuota(page, bambino, ANNO_FISSO);
+      expect(await finestra.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await nessunaViolazioneA11yGrave(page);
+    });
+
+    test('ISC-11: il totale dell\'anno include la quota, i totali dei mesi no', async ({ page, bambino, adminDb }) => {
+      await inserisciComunicazione(adminDb!, bambino, `${ANNO_FISSO}-09`, { retta_mensile: 410, totale: 410 });
+      await inserisciComunicazione(adminDb!, bambino, `${ANNO_FISSO}-10`, { retta_mensile: 400, totale: 400 });
+      await inserisciQuota(adminDb!, bambino, ANNO_FISSO, { stato: 'corretto', importo_atteso: 112 });
+
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_FISSO));
+      const piede = rigaTotaleRichiesto(page);
+      await expect(piede).toContainText('922,00 €');
+      await expect(piede).toContainText('di cui quota di iscrizione 112,00 €');
+      await expect(page.getByRole('row', { name: /settembre 2020/ }).getByRole('cell', { name: '410,00 €', exact: true }).last()).toBeVisible();
+      await expect(page.getByRole('row', { name: /ottobre 2020/ }).getByRole('cell', { name: '400,00 €', exact: true }).last()).toBeVisible();
+      await expect(page.getByRole('row', { name: /settembre 2020/ })).not.toContainText('522,00');
+      await nessunaViolazioneA11yGrave(page);
+    });
+
+    test('ISC-11: con nessun mese comunicato il totale dell\'anno è la sola quota', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciQuota(adminDb!, bambino, ANNO_FISSO, { stato: 'corretto', importo_atteso: 112 });
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_FISSO));
+      await expect(rigaTotaleRichiesto(page)).toContainText('112,00 €');
+    });
+
+    test('ISC-11: se "Da verificare" nel totale conta il prezzo attuale di "Prezzi"', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciComunicazione(adminDb!, bambino, `${ANNO_RIF}-09`, { retta_mensile: 100, totale: 100 });
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      await expect(rigaTotaleRichiesto(page)).toContainText('212,00 €');
+
+      await scriviPrezzi(adminDb!, { quota_iscrizione: 120 });
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      await expect(rigaQuota(page, ANNO_RIF).getByRole('cell', { name: '120,00 €', exact: true })).toBeVisible();
+      await expect(rigaTotaleRichiesto(page)).toContainText('220,00 €');
+    });
+
+    test('ISC-12: con "importo diverso" nel totale conta l\'importo atteso, non quello ricevuto', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciQuota(adminDb!, bambino, ANNO_FISSO, {
+        stato: 'importo_diverso',
+        importo_atteso: 112,
+        importo_ricevuto: 100,
+      });
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_FISSO));
+      const piede = rigaTotaleRichiesto(page);
+      await expect(piede).toContainText('112,00 €');
+      await expect(piede).not.toContainText('100,00 €');
+
+      // L'importo ricevuto si legge nella riga e nella finestra, come nota informativa.
+      const riga = rigaQuota(page, ANNO_FISSO);
+      await expect(riga).toContainText('100,00 €');
+      await bottoneGestisciQuota(riga, ANNO_FISSO).click();
+      await expect(finestraQuota(page, bambino, ANNO_FISSO)).toContainText('100,00 €');
+    });
+
+    test('ISC-13: un bambino non più attivo mostra la riga solo se ha una registrazione', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      const { error } = await adminDb!.from('bambini').update({ attiva: false }).eq('id', bambino.id);
+      expect(error).toBeNull();
+
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      await expect(rigaMese(page, `${ANNO_RIF}-09`)).toBeVisible();
+      await expect(page.locator('tr[id^="quota-iscrizione-"]')).toHaveCount(0);
+      // Senza mesi né quota il piede del totale non c'è: la quota non entra in nessun totale.
+      await expect(page.getByText('di cui quota di iscrizione')).toHaveCount(0);
+
+      await inserisciQuota(adminDb!, bambino, ANNO_RIF, { stato: 'corretto', importo_atteso: 112 });
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      await expect(cellaStato(rigaQuota(page, ANNO_RIF)).getByText('Pagato', { exact: true })).toBeVisible();
+      await expect(rigaTotaleRichiesto(page)).toContainText('112,00 €');
+    });
+
+    test('ISC-13: un anno diverso dal riferimento mostra la riga solo con una registrazione', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      // Anno di riferimento: la riga "Da verificare" c'è. Anno passato senza registrazione: niente.
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      await expect(rigaQuota(page, ANNO_RIF)).toBeVisible();
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_FISSO));
+      await expect(rigaMese(page, `${ANNO_FISSO}-09`)).toBeVisible();
+      await expect(page.locator('tr[id^="quota-iscrizione-"]')).toHaveCount(0);
+      await expect(page.getByText('di cui quota di iscrizione')).toHaveCount(0);
+
+      // Con una registrazione, l'anno passato la mostra con stato e importo salvati.
+      await inserisciQuota(adminDb!, bambino, ANNO_FISSO, { stato: 'corretto', importo_atteso: 112 });
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_FISSO));
+      await expect(cellaStato(rigaQuota(page, ANNO_FISSO)).getByText('Pagato', { exact: true })).toBeVisible();
+      await expect(rigaTotaleRichiesto(page)).toContainText('112,00 €');
+    });
+
+    test('ISC-13: un bambino attivo senza sezione ha comunque la riga della quota', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      const { error } = await adminDb!.from('bambini').update({ sezione_id: null }).eq('id', bambino.id);
+      expect(error).toBeNull();
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      const riga = rigaQuota(page, ANNO_RIF);
+      await expect(riga).toBeVisible();
+      await expect(cellaStato(riga).getByText('Da verificare', { exact: true })).toBeVisible();
+    });
+
+    test('ISC-14: portando la quota a 0 le quote già registrate restano visibili e contate', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciQuota(adminDb!, bambino, ANNO_RIF, { stato: 'corretto', importo_atteso: 112 });
+      await scriviPrezzi(adminDb!, { quota_iscrizione: 0 });
+
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      const riga = rigaQuota(page, ANNO_RIF);
+      await expect(riga.getByRole('cell', { name: '112,00 €', exact: true })).toBeVisible();
+      await expect(cellaStato(riga).getByText('Pagato', { exact: true })).toBeVisible();
+      await expect(rigaTotaleRichiesto(page)).toContainText('112,00 €');
+
+      // Un altro bambino, senza registrazione, non ha più la riga.
+      await conSecondoBambino(adminDb!, async (altro) => {
+        await page.goto(pagamentiBambinoUrl(altro, ANNO_RIF));
+        await expect(rigaMese(page, `${ANNO_RIF}-09`)).toBeVisible();
+        await expect(page.locator('tr[id^="quota-iscrizione-"]')).toHaveCount(0);
+      });
+    });
+
+    test('ISC-15: cambiare il prezzo dopo la registrazione non cambia le quote registrate', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciQuota(adminDb!, bambino, ANNO_RIF, { stato: 'corretto', importo_atteso: 112 });
+      await scriviPrezzi(adminDb!, { quota_iscrizione: 120 });
+
+      await page.goto(pagamentiBambinoUrl(bambino, ANNO_RIF));
+      await expect(rigaQuota(page, ANNO_RIF).getByRole('cell', { name: '112,00 €', exact: true })).toBeVisible();
+      await expect(rigaTotaleRichiesto(page)).toContainText('112,00 €');
+      await expect(rigaTotaleRichiesto(page)).not.toContainText('120,00 €');
+
+      // Un altro bambino non ancora registrato vede il prezzo attuale.
+      await conSecondoBambino(adminDb!, async (altro) => {
+        await page.goto(pagamentiBambinoUrl(altro, ANNO_RIF));
+        await expect(rigaQuota(page, ANNO_RIF).getByRole('cell', { name: '120,00 €', exact: true })).toBeVisible();
+      });
+
+      // Dopo "Annulla verifica" la riga torna "Da verificare" con il prezzo attuale.
+      const { riga, finestra } = await apriGestioneQuota(page, bambino, ANNO_RIF);
+      page.once('dialog', (dialog) => dialog.accept());
+      await finestra.getByRole('button', { name: 'Annulla verifica' }).click();
+      await expect(finestra.getByText('Bonifico da verificare')).toBeVisible({ timeout: 20_000 });
+      await expect(riga.getByRole('cell', { name: '120,00 €', exact: true })).toBeVisible();
+      await expect(cellaStato(riga).getByText('Da verificare', { exact: true })).toBeVisible();
+    });
+
+    // colonne in #442: `promemoria_iscrizione_*` di `comunicazioni_retta` arrivano con quella issue.
+    test.fixme('ISC-37: nella finestra di un mese si vede se la mail conteneva il promemoria', async ({
+      page,
+      bambino,
+      adminDb,
+    }) => {
+      await inserisciComunicazioneConPromemoria(adminDb!, bambino, `${ANNO_FISSO}-09`, 112);
+      await inserisciComunicazioneConPromemoria(adminDb!, bambino, `${ANNO_FISSO}-10`, null);
+
+      const { finestra } = await apriGestioneMese(page, bambino, `${ANNO_FISSO}-09`);
+      await expect(finestra.getByText("La mail conteneva il promemoria dell'iscrizione (112,00 €)")).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(finestra).toHaveCount(0);
+
+      // Senza promemoria (o inviata prima di questa funzione) non c'è nessuna riga sul punto.
+      const { finestra: senza } = await apriGestioneMese(page, bambino, `${ANNO_FISSO}-10`);
+      await expect(senza.getByText(/promemoria dell'iscrizione/)).toHaveCount(0);
     });
   });
 

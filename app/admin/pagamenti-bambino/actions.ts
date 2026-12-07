@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
 import { calcolaDifferenzaBonifico, formattaImporto } from '@/lib/comunicazioneRetta';
 import { formattaMeseItaliano, meseDaData, oggi } from '@/lib/date';
-import { normalizzaNotaPagamento, type ComunicazioneImporti } from '@/lib/pagamentiBambino';
+import { annoScolasticoDelMese, normalizzaNotaPagamento, type ComunicazioneImporti } from '@/lib/pagamentiBambino';
+import { annoQuotaAmmesso, validaImportoRicevuto, validaNotaBonifico } from '@/lib/quotaIscrizione';
 import { validaModificaImporti, valoriDaComunicazione, VOCI_MODIFICABILI, type ChiaveVoce } from '@/lib/modificaImporti';
 import type { EsitoAzione } from '@/components/FormConEsito';
 
@@ -332,6 +333,207 @@ export async function modificaImportiComunicazione(
     }
     if (error.code === '22023') return { ok: false, messaggio: error.message };
     return { ok: false, messaggio: 'Impossibile salvare la modifica degli importi.', dettaglio: error.message };
+  }
+
+  revalidaPagine();
+  return { ok: true };
+}
+
+// --- Quota di iscrizione (specs/59 ISC-16..ISC-22, specs/60 ISC-07..ISC-15; issue #441) ---
+//
+// Una riga per bambino e anno in `quote_iscrizione` (unique): nasce alla prima
+// azione (verifica o nota) e non si cancella mai. L'importo atteso è il
+// prezzo di "Prezzi" al momento della registrazione. Come per le rette, il
+// server ricontrolla tutto e non genera nessun credito/debito.
+
+type SupabaseAdmin = Awaited<ReturnType<typeof requireAdmin>>['supabase'];
+
+const QUOTA_GIA_REGISTRATA =
+  'La quota è già stata registrata da un altro utente: ricarica la pagina per vedere lo stato aggiornato.';
+const QUOTA_GIA_DA_VERIFICARE = 'La quota è già «Da verificare».';
+
+// Dati della richiesta ricontrollati sul server: bambino come testo e anno
+// intero non oltre l'anno di riferimento (calcolato qui, come fa la pagina).
+function richiestaQuotaValida(bambinoId: unknown, anno: unknown): boolean {
+  return typeof bambinoId === 'string' && annoQuotaAmmesso(anno, annoScolasticoDelMese(meseDaData(oggi())));
+}
+
+// Prezzo attuale della quota in "Prezzi": null se manca o non si legge.
+async function prezzoQuota(supabase: SupabaseAdmin): Promise<number | null> {
+  const { data } = await supabase.from('prezzi_predefiniti').select('quota_iscrizione').eq('id', true).maybeSingle();
+  const prezzo = data?.quota_iscrizione;
+  return prezzo === null || prezzo === undefined ? null : Number(prezzo);
+}
+
+// Registra l'esito del bonifico di una quota (corretto o importo diverso):
+// aggiorna la riga "in attesa" (magari nata da una nota) oppure la crea. Se
+// nel frattempo un altro admin l'ha registrata, non sovrascrive niente.
+async function registraVerificaQuota(
+  bambinoId: string,
+  anno: number,
+  esito: { stato: 'corretto' | 'importo_diverso'; importoRicevuto: number | null; notaBonifico: string | null }
+): Promise<EsitoAzione> {
+  const { supabase, user, profilo } = await requireAdmin();
+  if (!richiestaQuotaValida(bambinoId, anno)) return { ok: false, messaggio: 'Richiesta non valida.' };
+
+  const atteso = await prezzoQuota(supabase);
+  if (atteso === null || atteso <= 0) {
+    return { ok: false, messaggio: 'La quota di iscrizione non è impostata in «Prezzi»: impostala prima di registrare il bonifico.' };
+  }
+
+  const { data: esistente } = await supabase
+    .from('quote_iscrizione')
+    .select('id, stato')
+    .eq('bambino_id', bambinoId)
+    .eq('anno_inizio', anno)
+    .maybeSingle();
+  if (esistente && esistente.stato !== 'in_attesa') return { ok: false, messaggio: QUOTA_GIA_REGISTRATA };
+
+  const adesso = new Date().toISOString();
+  const campi = {
+    stato: esito.stato,
+    importo_atteso: atteso,
+    importo_ricevuto: esito.importoRicevuto ?? atteso,
+    nota_bonifico: esito.notaBonifico,
+    registrata_da: user.id,
+    registrata_da_nome: `${profilo?.nome ?? ''} ${profilo?.cognome ?? ''}`.trim() || user.email || 'Sconosciuto',
+    registrata_il: adesso,
+    updated_at: adesso,
+  };
+
+  if (esistente) {
+    const { data, error } = await supabase
+      .from('quote_iscrizione')
+      .update(campi)
+      .eq('id', esistente.id)
+      .eq('stato', 'in_attesa')
+      .select('id');
+    if (error) return { ok: false, messaggio: 'Impossibile registrare il bonifico della quota.', dettaglio: error.message };
+    if (!data || data.length === 0) return { ok: false, messaggio: QUOTA_GIA_REGISTRATA };
+  } else {
+    const { error } = await supabase.from('quote_iscrizione').insert({ bambino_id: bambinoId, anno_inizio: anno, ...campi });
+    if (error?.code === '23505') return { ok: false, messaggio: QUOTA_GIA_REGISTRATA };
+    if (error?.code === '23503') return { ok: false, messaggio: 'Bambino non trovato.' };
+    if (error) return { ok: false, messaggio: 'Impossibile registrare il bonifico della quota.', dettaglio: error.message };
+  }
+
+  revalidaPagine();
+  return { ok: true };
+}
+
+// ISC-16: "Bonifico corretto" sulla quota; l'importo ricevuto è quello atteso.
+export async function marcaQuotaCorretta(
+  bambinoId: string,
+  anno: number,
+  _stato: EsitoAzione,
+  _formData: FormData
+): Promise<EsitoAzione> {
+  return registraVerificaQuota(bambinoId, anno, { stato: 'corretto', importoRicevuto: null, notaBonifico: null });
+}
+
+// ISC-17, ISC-18: "Importo diverso" sulla quota: importo ricevuto e nota
+// obbligatoria, nessun mese e nessun credito/debito (si gestisce a mano).
+export async function marcaQuotaImportoDiverso(
+  bambinoId: string,
+  anno: number,
+  _stato: EsitoAzione,
+  formData: FormData
+): Promise<EsitoAzione> {
+  const importo = formData.get('importo_ricevuto');
+  const nota = formData.get('nota');
+  const importoValido = validaImportoRicevuto(typeof importo === 'string' ? importo : '');
+  if (!importoValido.ok) return { ok: false, messaggio: importoValido.messaggio };
+  const notaValida = validaNotaBonifico(typeof nota === 'string' ? nota : '');
+  if (!notaValida.ok) return { ok: false, messaggio: notaValida.messaggio };
+  return registraVerificaQuota(bambinoId, anno, {
+    stato: 'importo_diverso',
+    importoRicevuto: importoValido.valore,
+    notaBonifico: notaValida.valore,
+  });
+}
+
+// ISC-19, ISC-21: "Annulla verifica": la quota torna "in attesa" senza
+// importi né dati di chi l'ha registrata; la nota privata resta; i crediti/debiti
+// non si toccano.
+export async function resettaVerificaQuota(
+  bambinoId: string,
+  anno: number,
+  _stato: EsitoAzione,
+  _formData: FormData
+): Promise<EsitoAzione> {
+  const { supabase } = await requireAdmin();
+  if (!richiestaQuotaValida(bambinoId, anno)) return { ok: false, messaggio: 'Richiesta non valida.' };
+
+  const { data, error } = await supabase
+    .from('quote_iscrizione')
+    .update({
+      stato: 'in_attesa',
+      importo_atteso: null,
+      importo_ricevuto: null,
+      nota_bonifico: null,
+      registrata_da: null,
+      registrata_da_nome: null,
+      registrata_il: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('bambino_id', bambinoId)
+    .eq('anno_inizio', anno)
+    .neq('stato', 'in_attesa')
+    .select('id');
+  if (error) return { ok: false, messaggio: 'Impossibile annullare la verifica della quota.', dettaglio: error.message };
+  if (!data || data.length === 0) return { ok: false, messaggio: QUOTA_GIA_DA_VERIFICARE };
+
+  revalidaPagine();
+  return { ok: true };
+}
+
+// ISC-20: nota privata della quota. Se la riga non c'è ancora (quota "da
+// verificare" mai toccata) la crea "in attesa" con la nota; una nota vuota la
+// cancella. Mai nella mail ai genitori.
+export async function salvaNotaQuota(
+  bambinoId: string,
+  anno: number,
+  _stato: EsitoAzione,
+  formData: FormData
+): Promise<EsitoAzione> {
+  const { supabase } = await requireAdmin();
+  if (!richiestaQuotaValida(bambinoId, anno)) return { ok: false, messaggio: 'Richiesta non valida.' };
+
+  const testo = formData.get('nota');
+  const nota = normalizzaNotaPagamento(typeof testo === 'string' ? testo : null);
+  if (!nota.ok) return { ok: false, messaggio: nota.messaggio };
+
+  const aggiorna = () =>
+    supabase
+      .from('quote_iscrizione')
+      .update({ nota: nota.valore, updated_at: new Date().toISOString() })
+      .eq('bambino_id', bambinoId)
+      .eq('anno_inizio', anno)
+      .select('id');
+  const errore = (dettaglio: string): EsitoAzione => ({ ok: false, messaggio: 'Impossibile salvare la nota.', dettaglio });
+
+  let { data, error } = await aggiorna();
+  if (error) return errore(error.message);
+  if (!data || data.length === 0) {
+    // Niente riga: con la nota vuota non c'è nulla da cancellare; altrimenti si
+    // crea, ma solo se la quota esiste davvero (prezzo maggiore di zero).
+    if (nota.valore === null) return { ok: true };
+    const prezzo = await prezzoQuota(supabase);
+    if (prezzo === null || prezzo <= 0) {
+      return { ok: false, messaggio: 'La quota di iscrizione non è impostata: non c\'è una quota a cui aggiungere la nota.' };
+    }
+    const { error: erroreInserimento } = await supabase
+      .from('quote_iscrizione')
+      .insert({ bambino_id: bambinoId, anno_inizio: anno, nota: nota.valore });
+    if (erroreInserimento?.code === '23503') return { ok: false, messaggio: 'Bambino non trovato.' };
+    if (erroreInserimento?.code === '23505') {
+      // Creata nel frattempo da un altro admin: si aggiorna la sua.
+      ({ data, error } = await aggiorna());
+      if (error) return errore(error.message);
+      if (!data || data.length === 0) return { ok: false, messaggio: QUOTA_GIA_REGISTRATA };
+    } else if (erroreInserimento) {
+      return errore(erroreInserimento.message);
+    }
   }
 
   revalidaPagine();

@@ -15,17 +15,22 @@ import { Pulsante } from './ui/pulsante';
 // Se l'indirizzo punta alla riga di questo mese (`#mese-AAAA-MM`, il link
 // "Verifica" di "Rette", PAG-18), la finestra si apre da sola al caricamento,
 // con il focus prima portato su "Gestisci", dove torna alla chiusura.
+//
+// Serve anche alla riga della quota di iscrizione (specs/60, ISC-10): cambiano
+// solo l'ancora (`quota-iscrizione-AAAA`), il titolo della finestra e il nome
+// del pulsante, passati da chi la usa.
 export function GestionePagamento({
-  mese,
-  meseEtichetta,
-  bambinoNome,
+  ancora,
+  titolo,
+  nomePulsante,
   children,
 }: {
-  // "AAAA-MM".
-  mese: string;
-  // Es. "settembre 2026".
-  meseEtichetta: string;
-  bambinoNome: string;
+  // Ancora dell'indirizzo che apre la finestra, senza "#": "mese-AAAA-MM".
+  ancora: string;
+  // Titolo (e nome accessibile) della finestra.
+  titolo: string;
+  // Nome accessibile di "Gestisci", es. "Gestisci settembre 2026".
+  nomePulsante: string;
   children: ReactNode;
 }) {
   const [aperta, setAperta] = useState(false);
@@ -34,10 +39,10 @@ export function GestionePagamento({
   useEffect(() => {
     // L'indirizzo si legge solo nel browser, dopo l'idratazione: aprire nel
     // primo render darebbe un HTML diverso da quello del server.
-    if (window.location.hash !== `#mese-${mese}`) return;
+    if (window.location.hash !== `#${ancora}`) return;
     pulsanteRef.current?.focus();
     setAperta(true); // eslint-disable-line react-hooks/set-state-in-effect
-  }, [mese]);
+  }, [ancora]);
 
   return (
     <>
@@ -45,18 +50,14 @@ export function GestionePagamento({
         ref={pulsanteRef}
         variante="secondario"
         misura="piccolo"
-        aria-label={`Gestisci ${meseEtichetta}`}
+        aria-label={nomePulsante}
         aria-haspopup="dialog"
         onClick={() => setAperta(true)}
       >
         Gestisci
       </Pulsante>
       {aperta && (
-        <Finestra
-          titolo={`Pagamento di ${bambinoNome}, ${meseEtichetta}`}
-          larghezza="lg"
-          onChiudi={() => setAperta(false)}
-        >
+        <Finestra titolo={titolo} larghezza="lg" onChiudi={() => setAperta(false)}>
           <div className="mt-3 space-y-4 text-sm">{children}</div>
           <div className="mt-5 flex justify-end">
             <Pulsante variante="secondario" misura="normale" onClick={() => setAperta(false)}>
