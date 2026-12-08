@@ -36,6 +36,24 @@ import {
   totaleRiga,
 } from './pagina-gettoni-retta';
 import { leggiPrezzi } from './fixture-prezzi';
+import { annoScolasticoDi, inserisciQuota, misureScorrimento } from './pagina-pagamenti-bambino';
+import {
+  CORPO_CON_PROMEMORIA,
+  FRASE_BONIFICO_SINGOLO,
+  MARCATORE_PROMEMORIA,
+  TESTO_CON_MARCATORE,
+  annoInizioCorrente,
+  campoTestoPromemoria,
+  conBambiniComunicabili,
+  conImpostazioniIscrizione,
+  contaIndicatori,
+  etichettaAnnoCorrente,
+  indicatoreIscrizione,
+  leggiLogPromemoria,
+  meseSenzaRetta,
+  riepilogoIscrizione,
+  testoAnteprima,
+} from './pagina-iscrizione-retta';
 import {
   emailDisponibile,
   formCreaBambino,
@@ -1313,6 +1331,403 @@ test.describe('56 — Comunicazione retta mensile', () => {
       await nessunaViolazioneA11yGrave(page);
     }, presenze(3, 2));
   });
+
+  // --- Quota di iscrizione: promemoria nella mail e indicatore (ISC-23..ISC-36, issue #442) ---
+  // Prezzo della quota e modello email sono una riga unica: ogni test li imposta con
+  // `conImpostazioniIscrizione` e li rimette com'erano. Servono mesi da settembre a
+  // giugno (luglio e agosto non hanno retta: ISC-25, ISC-35, coperti da unit).
+  const PREZZO_QUOTA = 112;
+
+  function serveMeseConRetta() {
+    test.skip(!db, 'richiede E2E_ADMIN_EMAIL/PASSWORD e NEXT_PUBLIC_SUPABASE_URL/ANON_KEY');
+    test.skip(meseSenzaRetta(), 'luglio e agosto non hanno retta né promemoria');
+  }
+
+  test('ISC-23: il modello email ha il testo del promemoria iscrizione e i nuovi segnaposto', async ({ page }) => {
+    test.skip(!db, 'richiede E2E_ADMIN_EMAIL/PASSWORD e NEXT_PUBLIC_SUPABASE_URL/ANON_KEY');
+    // Il testo si legge dal modello salvato: lo si rimette com'era alla fine.
+    await conImpostazioniIscrizione(db, {}, async () => {
+      await page.goto('/admin/rette/template');
+      const campo = campoTestoPromemoria(page);
+      await expect(campo).toBeVisible();
+      // Oltre a oggetto e corpo.
+      await expect(page.getByLabel('Oggetto')).toBeVisible();
+      await expect(page.getByLabel('Corpo')).toBeVisible();
+      await expect(campo).toHaveValue(new RegExp(FRASE_BONIFICO_SINGOLO));
+      for (const segnaposto of ['{{promemoria_iscrizione}}', '{{importo_iscrizione}}', '{{anno_scolastico}}']) {
+        await expect(page.getByText(segnaposto, { exact: true })).toBeVisible();
+      }
+      await nessunaViolazioneA11yGrave(page);
+
+      // Modifico il testo e salvo: i prossimi invii usano il testo nuovo.
+      const nuovo = `Promemoria E2E ${Date.now()} per {{anno_scolastico}}: € {{importo_iscrizione}}`;
+      await campo.fill(nuovo);
+      await clickEAttendiAzione(page, page.getByRole('button', { name: 'Salva modello' }));
+      await expect(page.getByText('Ultimo salvataggio:', { exact: false })).toContainText(
+        /\d{2}\/\d{2}\/\d{4} alle \d{2}:\d{2}/
+      );
+      await page.reload();
+      await expect(campoTestoPromemoria(page)).toHaveValue(nuovo);
+      const { data } = await db.from('impostazioni_email_retta').select('testo_promemoria_iscrizione').eq('id', true).single();
+      expect(data?.testo_promemoria_iscrizione).toBe(nuovo);
+    });
+  });
+
+  test('ISC-24: la mail contiene il promemoria se la quota non è pagata (nessuna registrazione)', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo: TESTO_CON_MARCATORE, quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null], async ([bambino]) => {
+        await page.goto('/admin/rette');
+        const popup = await apriAnteprima(page, bambino);
+        await expect(popup).toContainText(`Iscrizione ${etichettaAnnoCorrente()} di € 112,00 ${MARCATORE_PROMEMORIA}`);
+        await expect(popup).not.toContainText('{{');
+        // Il totale non include la quota: 100 retta + 2 marca da bollo (ISC-27).
+        await expect(popup).toContainText('Totale: 102,00');
+        await clickEAttendiAzione(page, popup.getByRole('button', { name: 'Conferma senza inviare' }));
+        await page.reload();
+        await expect(rigaRette(page, bambino).getByText(/Inviata il/)).toBeVisible({ timeout: 20_000 });
+
+        const log = await leggiLogPromemoria(db, bambino);
+        expect(log.promemoria_iscrizione_incluso).toBe(true);
+        expect(Number(log.importo_iscrizione_promemoria)).toBe(112);
+        expect(Number(log.totale)).toBe(102);
+      });
+    });
+  });
+
+  test('ISC-24: anche con la quota in_attesa (dopo un annullo) la mail ha il promemoria', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo: TESTO_CON_MARCATORE, quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [{ stato: 'in_attesa' }], async ([bambino]) => {
+        await page.goto('/admin/rette');
+        const popup = await apriAnteprima(page, bambino);
+        await expect(popup).toContainText(`Iscrizione ${etichettaAnnoCorrente()} di € 112,00 ${MARCATORE_PROMEMORIA}`);
+        await popup.getByRole('button', { name: 'Annulla' }).click();
+      });
+    });
+  });
+
+  test('ISC-24: il promemoria compare anche nell\'invio vero, senza limite di invii', async ({ page }) => {
+    serveMeseConRetta();
+    test.skip(!emailDisponibile(), "richiede RESEND_API_KEY o EMAIL_DRY_RUN per inviare l'email");
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo: TESTO_CON_MARCATORE, quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null], async ([bambino]) => {
+        await page.goto('/admin/rette');
+        const popup = await apriAnteprima(page, bambino);
+        await clickEAttendiAzione(page, popup.getByRole('button', { name: 'Conferma invio' }));
+        await page.reload();
+        await expect(rigaRette(page, bambino).getByText(/Inviata il/)).toBeVisible({ timeout: 20_000 });
+        // ISC-28: il log dice che cosa è stato comunicato.
+        const log = await leggiLogPromemoria(db, bambino);
+        expect(log.promemoria_iscrizione_incluso).toBe(true);
+        expect(Number(log.importo_iscrizione_promemoria)).toBe(112);
+
+        // Annullato e rifatto: la quota è ancora da pagare, il promemoria torna (ISC-29).
+        await clickEAttendiAzione(page, rigaRette(page, bambino).getByRole('button', { name: 'Annulla invio' }));
+        await page.reload();
+        const secondo = await apriAnteprima(page, bambino);
+        await expect(secondo).toContainText(MARCATORE_PROMEMORIA);
+        await secondo.getByRole('button', { name: 'Annulla' }).click();
+      });
+    });
+  });
+
+  test('ISC-25: con la quota pagata (corretta o importo diverso) nessuna parola del promemoria', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo: TESTO_CON_MARCATORE, quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(
+        db,
+        [{ stato: 'corretto', importo_atteso: 112 }, { stato: 'importo_diverso', importo_atteso: 112, importo_ricevuto: 100 }],
+        async (bambini) => {
+          for (const bambino of bambini) {
+            await page.goto('/admin/rette');
+            const popup = await apriAnteprima(page, bambino);
+            await expect(popup).not.toContainText(MARCATORE_PROMEMORIA);
+            await expect(popup).not.toContainText('{{promemoria_iscrizione}}');
+            await expect(popup).toContainText('Prima.');
+            await expect(popup).toContainText('Totale: 102,00');
+            await clickEAttendiAzione(page, popup.getByRole('button', { name: 'Conferma senza inviare' }));
+            await page.reload();
+            await expect(rigaRette(page, bambino).getByText(/Inviata il/)).toBeVisible({ timeout: 20_000 });
+            // ISC-28: "non incluso" e nessun importo.
+            const log = await leggiLogPromemoria(db, bambino);
+            expect(log.promemoria_iscrizione_incluso).toBe(false);
+            expect(log.importo_iscrizione_promemoria).toBeNull();
+          }
+        }
+      );
+    });
+  });
+
+  test('ISC-25: con la quota a 0 in «Prezzi» la mail non ha il promemoria', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo: TESTO_CON_MARCATORE, quota: 0 }, async () => {
+      await conBambiniComunicabili(db, [null], async ([bambino]) => {
+        await page.goto('/admin/rette');
+        const popup = await apriAnteprima(page, bambino);
+        await expect(popup).not.toContainText(MARCATORE_PROMEMORIA);
+        await clickEAttendiAzione(page, popup.getByRole('button', { name: 'Conferma senza inviare' }));
+        await page.reload();
+        await expect(rigaRette(page, bambino).getByText(/Inviata il/)).toBeVisible({ timeout: 20_000 });
+        const log = await leggiLogPromemoria(db, bambino);
+        expect(log.promemoria_iscrizione_incluso).toBe(false);
+        expect(log.importo_iscrizione_promemoria).toBeNull();
+      });
+    });
+  });
+
+  test('ISC-25: quota mancante, luglio e agosto (coperti da unit)', async () => {
+    // `quota_iscrizione` è `not null` (migration 0076) e l'admin non può cancellare la riga dei
+    // prezzi: la quota mancante non si riproduce dal DB di test; luglio e agosto dipendono dal
+    // mese in cui gira la suite.
+    test.skip(true, 'coperto da lib/comunicazioneRetta.test.ts (quotaIscrizioneDaPagare, calcolaPromemoriaIscrizione)');
+  });
+
+  test('ISC-26: il promemoria vuoto non lascia righe vuote di troppo (coperto da unit)', async () => {
+    test.skip(true, 'coperto da lib/comunicazioneRetta.test.ts (corpoTestoRetta, corpoEmailHtmlRetta)');
+  });
+
+  test('ISC-27: la quota non entra nel totale della riga, dell\'anteprima e del log', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo: TESTO_CON_MARCATORE, quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null, { stato: 'corretto', importo_atteso: 112 }], async ([daPagare, pagata]) => {
+        await page.goto('/admin/rette');
+        // Stessa retta, stesso totale (100 + 2 marca da bollo) con la quota da pagare o pagata.
+        await expect(totaleRiga(rigaRette(page, daPagare))).toHaveText('102,00 €');
+        await expect(totaleRiga(rigaRette(page, pagata))).toHaveText('102,00 €');
+        const popup = await apriAnteprima(page, daPagare);
+        await expect(popup).toContainText('Totale: 102,00');
+        await clickEAttendiAzione(page, popup.getByRole('button', { name: 'Conferma senza inviare' }));
+        await page.reload();
+        await expect(totaleRiga(rigaRette(page, daPagare))).toHaveText('102,00 €');
+        expect(Number((await leggiLogPromemoria(db, daPagare)).totale)).toBe(102);
+      });
+    });
+  });
+
+  test('ISC-28: la comunicazione salva se conteneva il promemoria e con quale importo', async ({ page }) => {
+    // Coperto dagli scenari ISC-24 ("Conferma senza inviare" e invio vero) e ISC-25 (non incluso,
+    // nessun importo) che leggono il log; qui il prezzo cambia tra anteprima e invio: conta quello
+    // del momento dell'invio, letto dal server.
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo: TESTO_CON_MARCATORE, quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null], async ([bambino]) => {
+        await page.goto('/admin/rette');
+        const popup = await apriAnteprima(page, bambino);
+        await expect(popup).toContainText('€ 112,00');
+        // Nel frattempo (altra scheda) il prezzo diventa 130: prevale la situazione dell'invio (ISC-30).
+        const { error } = await db.from('prezzi_predefiniti').update({ quota_iscrizione: 130 }).eq('id', true);
+        expect(error?.message ?? null).toBeNull();
+        await clickEAttendiAzione(page, popup.getByRole('button', { name: 'Conferma senza inviare' }));
+        await page.reload();
+        await expect(rigaRette(page, bambino).getByText(/Inviata il/)).toBeVisible({ timeout: 20_000 });
+        const log = await leggiLogPromemoria(db, bambino);
+        expect(log.promemoria_iscrizione_incluso).toBe(true);
+        expect(Number(log.importo_iscrizione_promemoria)).toBe(130);
+      });
+    });
+  });
+
+  test('ISC-29: le rette già inviate non cambiano, annullate e rifatte usano la situazione di oggi', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo: TESTO_CON_MARCATORE, quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null], async ([bambino]) => {
+        await confermaSenzaInviareDa(page, bambino);
+        let log = await leggiLogPromemoria(db, bambino);
+        expect(log.promemoria_iscrizione_incluso).toBe(true);
+        expect(Number(log.importo_iscrizione_promemoria)).toBe(112);
+
+        // Dopo l'invio cambiano prezzo e registrazione della quota: il dato salvato non cambia mai.
+        await db.from('prezzi_predefiniti').update({ quota_iscrizione: 130 }).eq('id', true);
+        await inserisciQuota(db, bambino, annoInizioCorrente(), { stato: 'corretto', importo_atteso: 130 });
+        log = await leggiLogPromemoria(db, bambino);
+        expect(log.promemoria_iscrizione_incluso).toBe(true);
+        expect(Number(log.importo_iscrizione_promemoria)).toBe(112);
+
+        // Annullata e rifatta: ricalcola con la situazione di oggi (quota ormai pagata).
+        await page.reload();
+        await clickEAttendiAzione(page, rigaRette(page, bambino).getByRole('button', { name: 'Annulla invio' }));
+        await page.reload();
+        await confermaSenzaInviareDa(page, bambino);
+        log = await leggiLogPromemoria(db, bambino);
+        expect(log.promemoria_iscrizione_incluso).toBe(false);
+        expect(log.importo_iscrizione_promemoria).toBeNull();
+      });
+    });
+  });
+
+  test('ISC-29: una comunicazione inviata prima di questa funzione risulta "non incluso", senza importo', async () => {
+    serveMeseConRetta();
+    await conBambiniComunicabili(db, [null], async ([bambino]) => {
+      // Inserita senza le colonne nuove, come le vecchie comunicazioni.
+      await inserisciRettaInviata(db, bambino, meseCorrenteRoma());
+      const log = await leggiLogPromemoria(db, bambino);
+      expect(log.promemoria_iscrizione_incluso).toBe(false);
+      expect(log.importo_iscrizione_promemoria).toBeNull();
+    });
+  });
+
+  test("ISC-30: l'anteprima mostra il promemoria nel punto in cui sarà nella mail, solo per la quota da pagare", async ({
+    page,
+  }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo: TESTO_CON_MARCATORE, quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null, { stato: 'corretto', importo_atteso: 112 }], async ([daPagare, pagata]) => {
+        await page.goto('/admin/rette');
+        const popupDaPagare = await apriAnteprima(page, daPagare);
+        const testo = await testoAnteprima(popupDaPagare);
+        const prima = testo.indexOf('Prima.');
+        const promemoria = testo.indexOf(MARCATORE_PROMEMORIA);
+        const totale = testo.indexOf('Totale: 102,00');
+        expect(prima).toBeGreaterThanOrEqual(0);
+        expect(promemoria).toBeGreaterThan(prima);
+        expect(totale).toBeGreaterThan(promemoria);
+        await popupDaPagare.getByRole('button', { name: 'Annulla' }).click();
+
+        const popupPagata = await apriAnteprima(page, pagata);
+        await expect(popupPagata).not.toContainText(MARCATORE_PROMEMORIA);
+        await popupPagata.getByRole('button', { name: 'Annulla' }).click();
+      });
+    });
+  });
+
+  test('ISC-31: la migration inserisce il segnaposto nel modello e il testo del promemoria (coperto da pgTAP)', async () => {
+    test.skip(true, 'coperto da supabase/tests/database/promemoria_iscrizione_retta.test.sql');
+  });
+
+  test('ISC-32: il markup nel promemoria è mostrato come testo e gli altri segnaposto restano scritti', async ({ page }) => {
+    serveMeseConRetta();
+    const testo = '<b>grassetto</b> <script>window.__isc32 = 1</script> & {{nome}} {{importo_iscrizione}} E2E-ISC32';
+    await conImpostazioniIscrizione(db, { corpo: CORPO_CON_PROMEMORIA, testo, quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null], async ([bambino]) => {
+        await page.goto('/admin/rette');
+        const popup = await apriAnteprima(page, bambino);
+        await expect(popup).toContainText(
+          '<b>grassetto</b> <script>window.__isc32 = 1</script> & {{nome}} 112,00 E2E-ISC32'
+        );
+        await expect(popup.locator('b')).toHaveCount(0);
+        await expect(popup.locator('script')).toHaveCount(0);
+        expect(await page.evaluate(() => (window as unknown as { __isc32?: number }).__isc32)).toBeUndefined();
+        await popup.getByRole('button', { name: 'Annulla' }).click();
+      });
+    });
+  });
+
+  // Indicatore in #443 (testid iscrizione-da-pagare, riepilogo-iscrizione-da-pagare).
+  test.fixme('ISC-33: in "Rette" la riga segnala "Iscrizione da pagare" con il link "Registra"', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null, { stato: 'corretto', importo_atteso: 112 }, null], async ([daPagare, pagata, giaInviata]) => {
+        const senzaCosti = await creaBambinoFixture(db);
+        try {
+          await inserisciRettaInviata(db, giaInviata, meseCorrenteRoma());
+          await page.goto('/admin/rette');
+
+          const indicatore = indicatoreIscrizione(rigaRette(page, daPagare));
+          await expect(indicatore).toBeVisible();
+          await expect(indicatore).toContainText('Iscrizione da pagare');
+          const registra = indicatore.getByRole('link', { name: 'Registra' });
+          await expect(registra).toHaveAttribute(
+            'href',
+            `/admin/pagamenti-bambino?bambino=${daPagare.id}&anno=${annoScolasticoDi(meseCorrenteRoma())}`
+          );
+
+          // Quota registrata, già comunicato questo mese, non comunicabile: nessun indicatore.
+          await expect(indicatoreIscrizione(rigaRette(page, pagata))).toHaveCount(0);
+          await expect(indicatoreIscrizione(rigaRette(page, giaInviata))).toHaveCount(0);
+          await expect(rigaRette(page, senzaCosti).getByText('Costi o email non configurati', { exact: false })).toBeVisible();
+          await expect(indicatoreIscrizione(rigaRette(page, senzaCosti))).toHaveCount(0);
+
+          // Anche nella revisione di un mese passato non compare.
+          await page.goto(`/admin/rette?mese=${mesePrecedenteRoma()}`);
+          await expect(page.getByTestId('iscrizione-da-pagare')).toHaveCount(0);
+
+          // Senza scorrimento orizzontale su desktop; a 360 px la pagina non esce dallo schermo.
+          await page.goto('/admin/rette');
+          const desktop = await misureScorrimento(page);
+          expect(desktop.contenitoreScroll).toBeLessThanOrEqual(desktop.contenitoreLarga);
+          await page.setViewportSize({ width: 360, height: 800 });
+          const stretto = await misureScorrimento(page);
+          expect(stretto.paginaScroll).toBeLessThanOrEqual(stretto.paginaLarga);
+          await page.setViewportSize({ width: 1280, height: 720 });
+          await nessunaViolazioneA11yGrave(page);
+        } finally {
+          await eliminaBambinoFixture(db, senzaCosti.id);
+        }
+      });
+    });
+  });
+
+  // Indicatore in #443 (testid iscrizione-da-pagare, riepilogo-iscrizione-da-pagare).
+  test.fixme('ISC-34: sopra la tabella un riepilogo con lo stesso numero degli indicatori', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null, null, { stato: 'corretto', importo_atteso: 112 }], async () => {
+        await page.goto('/admin/rette');
+        const indicatori = await contaIndicatori(page);
+        expect(indicatori).toBeGreaterThanOrEqual(2);
+        const riepilogo = riepilogoIscrizione(page);
+        await expect(riepilogo).toHaveText(
+          `${indicatori} bambini con iscrizione da pagare: la mail conterrà il promemoria`
+        );
+        // Non è un link e non è un allarme.
+        await expect(riepilogo.getByRole('link')).toHaveCount(0);
+        await expect(riepilogo.locator('a')).toHaveCount(0);
+        await expect(page.getByRole('alert').filter({ hasText: 'con iscrizione da pagare' })).toHaveCount(0);
+        await nessunaViolazioneA11yGrave(page);
+      });
+    });
+  });
+
+  test('ISC-34: singolare e zero bambini (coperti da unit)', async () => {
+    // Il numero di bambini già in "Rette" non si controlla (DB condiviso): il testo al
+    // singolare/plurale e l'assenza con zero sono in testoRiepilogoIscrizioneDaPagare.
+    test.skip(true, 'coperto da lib/comunicazioneRetta.test.ts (testoRiepilogoIscrizioneDaPagare)');
+  });
+
+  // Indicatore in #443 (testid iscrizione-da-pagare, riepilogo-iscrizione-da-pagare).
+  test.fixme('ISC-35: con la quota a 0 non compare nessun indicatore né riepilogo', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { quota: 0 }, async () => {
+      await conBambiniComunicabili(db, [null], async ([bambino]) => {
+        await page.goto('/admin/rette');
+        await expect(rigaRette(page, bambino)).toBeVisible();
+        await expect(page.getByTestId('iscrizione-da-pagare')).toHaveCount(0);
+        await expect(page.getByTestId('riepilogo-iscrizione-da-pagare')).toHaveCount(0);
+        await nessunaViolazioneA11yGrave(page);
+      });
+    });
+  });
+
+  // Indicatore in #443 (testid iscrizione-da-pagare, riepilogo-iscrizione-da-pagare).
+  test.fixme('ISC-35: l\'indicatore è solo informativo: non blocca, non cambia il totale, nessun "segna tutti"', async ({ page }) => {
+    serveMeseConRetta();
+    await conImpostazioniIscrizione(db, { quota: PREZZO_QUOTA }, async () => {
+      await conBambiniComunicabili(db, [null], async ([bambino]) => {
+        await page.goto('/admin/rette');
+        const riga = rigaRette(page, bambino);
+        await expect(indicatoreIscrizione(riga)).toBeVisible();
+        await expect(totaleRiga(riga)).toHaveText('102,00 €');
+        await expect(riga.getByRole('button', { name: 'Invia comunicazione' })).toBeEnabled();
+        await expect(page.getByRole('button', { name: /segna.*pagat/i })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Invia comunicazioni' })).toBeEnabled();
+      });
+    });
+  });
+
+  test('ISC-35: quota mancante, luglio e agosto (coperti da unit)', async () => {
+    test.skip(true, 'coperto da lib/comunicazioneRetta.test.ts (quotaIscrizioneDaPagare)');
+  });
+
+  test("ISC-36: il passaggio d'anno scolastico riporta tutte le quote da pagare (coperto da unit)", async () => {
+    // Settembre 2027 non si riproduce in e2e (il mese è quello di oggi).
+    test.skip(true, 'coperto da lib/comunicazioneRetta.test.ts (quotaIscrizioneDaPagare, calcolaPromemoriaIscrizione)');
+  });
+
+  async function confermaSenzaInviareDa(page: import('@playwright/test').Page, bambino: BambinoFixture) {
+    await page.goto('/admin/rette');
+    await confermaSenzaInviare(page, bambino);
+  }
 
   test('accesso negato a chi non è admin', async ({ browser }) => {
     for (const ruolo of ['maestra', 'assistente', 'genitore'] as const) {

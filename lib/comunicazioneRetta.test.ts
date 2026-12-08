@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   calcolaDifferenzaBonifico,
+  TESTO_PROMEMORIA_ISCRIZIONE_PREDEFINITO,
+  calcolaPromemoriaIscrizione,
   calcolaRiepilogoRetta,
   corpoEmailHtmlRetta,
+  corpoTestoRetta,
   formattaImporto,
   giorniAperturaMese,
   meseRettaRichiesto,
+  quotaIscrizioneDaPagare,
   sostituisciPlaceholder,
+  testoPromemoriaIscrizione,
+  testoRiepilogoIscrizioneDaPagare,
 } from './comunicazioneRetta';
 
 describe('meseRettaRichiesto', () => {
@@ -305,5 +311,252 @@ describe('corpoEmailHtmlRetta', () => {
 
   it('un template vuoto dà un corpo vuoto', () => {
     expect(corpoEmailHtmlRetta('', { nome: 'Maria' })).toBe('');
+  });
+});
+
+// --- Quota di iscrizione: promemoria nella mail (specs/56 ISC-23..ISC-36, issue #442) ---
+//
+// Contratto atteso da lib/comunicazioneRetta.ts (funzioni pure, nessun I/O):
+//   * TESTO_PROMEMORIA_ISCRIZIONE_PREDEFINITO: il testo predefinito di ISC-23;
+//   * quotaIscrizioneDaPagare({ mese, prezzoQuota, registrazioni }): boolean
+//     (regola in apertura della sezione "Quota di iscrizione" di specs/56; la
+//     comunicabilità del bambino la decide chi chiama);
+//   * testoPromemoriaIscrizione(testo, importo, annoInizio): string (ISC-24, ISC-32);
+//   * calcolaPromemoriaIscrizione({ testo, mese, prezzoQuota, registrazioni })
+//     -> { incluso, importo, testo } (ISC-24, ISC-25, ISC-28, ISC-36);
+//   * corpoTestoRetta(template, valori): corpo in testo semplice con le regole
+//     delle righe del promemoria vuoto (ISC-26); corpoEmailHtmlRetta lo usa;
+//   * testoRiepilogoIscrizioneDaPagare(n): string | null (ISC-34).
+describe('TESTO_PROMEMORIA_ISCRIZIONE_PREDEFINITO (ISC-23)', () => {
+  it('è il testo predefinito di specs/56', () => {
+    expect(TESTO_PROMEMORIA_ISCRIZIONE_PREDEFINITO).toBe(
+      'Promemoria iscrizione {{anno_scolastico}}: la quota di iscrizione di € {{importo_iscrizione}} (comprensiva di marca da bollo) non risulta ancora pagata. Va versata con un bonifico singolo, non cumulato con altre rette o pagamenti. Se hai già pagato, ignora questo messaggio.'
+    );
+  });
+});
+
+describe('quotaIscrizioneDaPagare (ISC-24, ISC-25, ISC-33, ISC-35, ISC-36)', () => {
+  const registrata = (stato: string, anno = 2026) => [{ anno_inizio: anno, stato }];
+
+  it('senza nessuna registrazione la quota applicata è da pagare', () => {
+    expect(quotaIscrizioneDaPagare({ mese: '2026-12', prezzoQuota: 112, registrazioni: [] })).toBe(true);
+  });
+
+  it('una registrazione in_attesa (dopo un annullo) è ancora da pagare', () => {
+    expect(quotaIscrizioneDaPagare({ mese: '2026-12', prezzoQuota: 112, registrazioni: registrata('in_attesa') })).toBe(
+      true
+    );
+  });
+
+  it('corretto e importo_diverso contano come pagata', () => {
+    expect(quotaIscrizioneDaPagare({ mese: '2026-12', prezzoQuota: 112, registrazioni: registrata('corretto') })).toBe(
+      false
+    );
+    expect(
+      quotaIscrizioneDaPagare({ mese: '2026-12', prezzoQuota: 112, registrazioni: registrata('importo_diverso') })
+    ).toBe(false);
+  });
+
+  it('con quota 0 o non impostata (null) non è mai da pagare', () => {
+    expect(quotaIscrizioneDaPagare({ mese: '2026-12', prezzoQuota: 0, registrazioni: [] })).toBe(false);
+    expect(quotaIscrizioneDaPagare({ mese: '2026-12', prezzoQuota: null, registrazioni: [] })).toBe(false);
+  });
+
+  it('a luglio e ad agosto non c\'è nessun promemoria', () => {
+    expect(quotaIscrizioneDaPagare({ mese: '2027-07', prezzoQuota: 112, registrazioni: [] })).toBe(false);
+    expect(quotaIscrizioneDaPagare({ mese: '2027-08', prezzoQuota: 112, registrazioni: [] })).toBe(false);
+  });
+
+  it('conta solo la registrazione dell\'anno scolastico del mese (da settembre a giugno)', () => {
+    const pagata2026 = registrata('corretto', 2026);
+    // Giugno 2027 è ancora l'anno 2026/2027: pagata.
+    expect(quotaIscrizioneDaPagare({ mese: '2027-06', prezzoQuota: 112, registrazioni: pagata2026 })).toBe(false);
+    expect(quotaIscrizioneDaPagare({ mese: '2027-01', prezzoQuota: 112, registrazioni: pagata2026 })).toBe(false);
+    // Settembre 2027 apre l'anno 2027/2028: la quota torna da pagare (ISC-36).
+    expect(quotaIscrizioneDaPagare({ mese: '2027-09', prezzoQuota: 112, registrazioni: pagata2026 })).toBe(true);
+  });
+
+  it('una registrazione di un altro anno non rende pagato quello del mese', () => {
+    expect(
+      quotaIscrizioneDaPagare({ mese: '2026-10', prezzoQuota: 112, registrazioni: registrata('corretto', 2025) })
+    ).toBe(true);
+  });
+});
+
+describe('testoPromemoriaIscrizione (ISC-24, ISC-32)', () => {
+  it('sostituisce importo (con la virgola) e anno scolastico', () => {
+    expect(
+      testoPromemoriaIscrizione('Iscrizione {{anno_scolastico}}: € {{importo_iscrizione}}', 112, 2026)
+    ).toBe('Iscrizione 2026/2027: € 112,00');
+  });
+
+  it('sostituisce ogni ricorrenza', () => {
+    expect(testoPromemoriaIscrizione('{{importo_iscrizione}} e ancora {{importo_iscrizione}}', 99.5, 2026)).toBe(
+      '99,50 e ancora 99,50'
+    );
+  });
+
+  it('ogni altro segnaposto resta scritto com\'è', () => {
+    expect(testoPromemoriaIscrizione('{{nome}} {{totale}} {{importo_iscrizione}}', 112, 2026)).toBe(
+      '{{nome}} {{totale}} 112,00'
+    );
+  });
+
+  it('il markup resta com\'è scritto (è mostrato come testo più avanti)', () => {
+    expect(testoPromemoriaIscrizione('<b>{{importo_iscrizione}}</b> & <script>', 112, 2026)).toBe(
+      '<b>112,00</b> & <script>'
+    );
+  });
+
+  it('con il testo predefinito contiene la frase sul bonifico singolo', () => {
+    const testo = testoPromemoriaIscrizione(TESTO_PROMEMORIA_ISCRIZIONE_PREDEFINITO, 112, 2026);
+    expect(testo).toContain('bonifico singolo, non cumulato con altre rette o pagamenti');
+    expect(testo).toContain('2026/2027');
+    expect(testo).toContain('€ 112,00');
+    expect(testo).not.toContain('{{');
+  });
+});
+
+describe('calcolaPromemoriaIscrizione (ISC-24, ISC-25, ISC-28, ISC-36)', () => {
+  const testo = 'Iscrizione {{anno_scolastico}}: € {{importo_iscrizione}}';
+
+  it('quota da pagare: incluso, con importo e testo già sostituiti', () => {
+    expect(calcolaPromemoriaIscrizione({ testo, mese: '2026-12', prezzoQuota: 112, registrazioni: [] })).toEqual({
+      incluso: true,
+      importo: 112,
+      testo: 'Iscrizione 2026/2027: € 112,00',
+    });
+  });
+
+  it('quota pagata: non incluso, nessun importo, testo vuoto', () => {
+    expect(
+      calcolaPromemoriaIscrizione({
+        testo,
+        mese: '2026-12',
+        prezzoQuota: 112,
+        registrazioni: [{ anno_inizio: 2026, stato: 'importo_diverso' }],
+      })
+    ).toEqual({ incluso: false, importo: null, testo: '' });
+  });
+
+  it('quota 0, mancante, luglio e agosto: non incluso', () => {
+    for (const p of [
+      { mese: '2026-12', prezzoQuota: 0 },
+      { mese: '2026-12', prezzoQuota: null },
+      { mese: '2027-07', prezzoQuota: 112 },
+      { mese: '2027-08', prezzoQuota: 112 },
+    ]) {
+      expect(calcolaPromemoriaIscrizione({ testo, registrazioni: [], ...p })).toEqual({
+        incluso: false,
+        importo: null,
+        testo: '',
+      });
+    }
+  });
+
+  it("l'anno scolastico è quello del mese della retta (un invio di giugno 2027 parla di 2026/2027)", () => {
+    expect(calcolaPromemoriaIscrizione({ testo, mese: '2027-06', prezzoQuota: 112, registrazioni: [] }).testo).toBe(
+      'Iscrizione 2026/2027: € 112,00'
+    );
+    expect(calcolaPromemoriaIscrizione({ testo, mese: '2027-09', prezzoQuota: 112, registrazioni: [] }).testo).toBe(
+      'Iscrizione 2027/2028: € 112,00'
+    );
+  });
+});
+
+describe('corpoTestoRetta: righe del promemoria vuoto (ISC-26) e nessuna rielaborazione (ISC-32)', () => {
+  const vuoto = { promemoria_iscrizione: '' };
+
+  it('la riga con il solo segnaposto vuoto sparisce e non restano due righe vuote di fila', () => {
+    expect(corpoTestoRetta('Prima\n\n{{promemoria_iscrizione}}\n\nDopo', vuoto)).toBe('Prima\n\nDopo');
+  });
+
+  it('vale anche se la riga ha spazi attorno al segnaposto', () => {
+    expect(corpoTestoRetta('Prima\n\n  {{promemoria_iscrizione}}  \n\nDopo', vuoto)).toBe('Prima\n\nDopo');
+  });
+
+  it('in una riga con altro testo il segnaposto diventa vuoto e il resto resta, senza spazi in testa o in coda', () => {
+    expect(corpoTestoRetta('Nota: {{promemoria_iscrizione}}\nFine', vuoto)).toBe('Nota:\nFine');
+    expect(corpoTestoRetta('{{promemoria_iscrizione}} dopo\nFine', vuoto)).toBe('dopo\nFine');
+  });
+
+  it('con il promemoria pieno le righe restano come scritte nel modello (anche due righe vuote)', () => {
+    const template = 'Prima\n\n{{promemoria_iscrizione}}\n\n\nDopo';
+    expect(corpoTestoRetta(template, { promemoria_iscrizione: 'Promemoria 2026/2027' })).toBe(
+      'Prima\n\nPromemoria 2026/2027\n\n\nDopo'
+    );
+  });
+
+  it('un altro segnaposto vuoto da solo su una riga lascia la riga (la regola vale solo per il promemoria)', () => {
+    expect(corpoTestoRetta('Prima\n{{note_costi_extra}}\nDopo', { note_costi_extra: '' })).toBe('Prima\n\nDopo');
+  });
+
+  it('un valore che contiene segnaposto non viene rielaborato (un solo passaggio)', () => {
+    expect(
+      corpoTestoRetta('{{promemoria_iscrizione}} / {{nome}}', {
+        promemoria_iscrizione: 'Ciao {{nome}} {{totale}}',
+        nome: 'Anna',
+        totale: '100,00',
+      })
+    ).toBe('Ciao {{nome}} {{totale}} / Anna');
+  });
+
+  it('senza il segnaposto nel modello il corpo non cambia', () => {
+    expect(corpoTestoRetta('Ciao {{nome}}', { nome: 'Anna', promemoria_iscrizione: 'Testo' })).toBe('Ciao Anna');
+  });
+});
+
+describe('corpoEmailHtmlRetta con il promemoria (ISC-26, ISC-32)', () => {
+  it('il promemoria vuoto non lascia righe vuote di troppo nella mail', () => {
+    expect(corpoEmailHtmlRetta('Prima\n\n{{promemoria_iscrizione}}\n\nDopo', { promemoria_iscrizione: '' })).toBe(
+      'Prima<br><br>Dopo'
+    );
+  });
+
+  it('il markup del promemoria è mostrato come testo', () => {
+    expect(
+      corpoEmailHtmlRetta('{{promemoria_iscrizione}}', { promemoria_iscrizione: '<b>x</b> <script>1</script> & {{nome}}' })
+    ).toBe('&lt;b&gt;x&lt;/b&gt; &lt;script&gt;1&lt;/script&gt; &amp; {{nome}}');
+  });
+});
+
+describe('testoRiepilogoIscrizioneDaPagare (ISC-34)', () => {
+  it('con zero bambini non c\'è riepilogo', () => {
+    expect(testoRiepilogoIscrizioneDaPagare(0)).toBeNull();
+  });
+
+  it('al singolare con un bambino', () => {
+    expect(testoRiepilogoIscrizioneDaPagare(1)).toBe(
+      '1 bambino con iscrizione da pagare: la mail conterrà il promemoria'
+    );
+  });
+
+  it('al plurale con più bambini', () => {
+    expect(testoRiepilogoIscrizioneDaPagare(3)).toBe(
+      '3 bambini con iscrizione da pagare: la mail conterrà il promemoria'
+    );
+  });
+});
+
+describe('calcolaRiepilogoRetta non conosce la quota (ISC-27)', () => {
+  it('il riepilogo non ha nessuna voce di quota e il totale è la somma delle sole voci', () => {
+    const riepilogo = calcolaRiepilogoRetta({
+      prezzoMensile: 100,
+      prezzoBuonoPasto: 0,
+      giorniAperturaMeseCorrente: 20,
+      pastiPotenzialiMesePrecedente: 0,
+      pastiEffettiviMesePrecedente: 0,
+      marcaDaBollo: 2,
+      preAsiloRichiesto: false,
+      prezzoPreAsilo: 0,
+      postAsiloRichiesto: false,
+      prezzoPostAsilo: 0,
+      costiExtra: 0,
+      creditoDebito: 0,
+      gettoniPreAsilo: 0,
+      gettoniPostAsilo: 0,
+    });
+    expect(Object.keys(riepilogo).filter((k) => /quota|iscrizione/i.test(k))).toEqual([]);
+    expect(riepilogo.totale).toBe(102);
   });
 });
