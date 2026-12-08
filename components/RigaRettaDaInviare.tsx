@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { InvioSingoloRetta } from './InvioSingoloRetta';
 import { Campo } from './ui/campo';
+import { EtichettaPillola } from './ui/etichetta-pillola';
 import { TabellaCella, TabellaRiga, TabellaTitolo } from './ui/tabella';
 import {
   formattaImporto,
@@ -139,6 +140,7 @@ export function RigaRettaDaInviare({
   oggettoTemplate,
   corpoTemplate,
   promemoriaIscrizione,
+  hrefRegistraIscrizione,
   formAction,
   formActionSenzaInvio,
 }: {
@@ -154,6 +156,8 @@ export function RigaRettaDaInviare({
   corpoTemplate: string;
   // Testo del promemoria della quota già sostituito, vuoto se non serve (ISC-30).
   promemoriaIscrizione: string;
+  // Link "Registra" della quota se è da pagare, altrimenti null (ISC-33): solo informativo.
+  hrefRegistraIscrizione: string | null;
   formAction: (formData: FormData) => void | Promise<void>;
   formActionSenzaInvio: (formData: FormData) => void | Promise<void>;
 }) {
@@ -174,6 +178,14 @@ export function RigaRettaDaInviare({
           {nomeCompleto}
         </Link>
         <div className="text-xs text-stone-500">({email})</div>
+        {hrefRegistraIscrizione && (
+          <div data-testid="iscrizione-da-pagare" className="mt-1 flex items-center gap-2 text-xs">
+            <EtichettaPillola tono="attenzione">Iscrizione da pagare</EtichettaPillola>
+            <Link href={hrefRegistraIscrizione} className="underline hover:text-stone-900">
+              Registra
+            </Link>
+          </div>
+        )}
       </TabellaTitolo>
       <TabellaCella allinea="destra" className={cella}>{formattaImporto(fisso.rettaMensile)} €</TabellaCella>
       <TabellaCella allinea="destra" className={cella}>{formattaImporto(fisso.marcaDaBollo)} €</TabellaCella>
