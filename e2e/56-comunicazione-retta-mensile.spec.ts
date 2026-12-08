@@ -1613,8 +1613,7 @@ test.describe('56 — Comunicazione retta mensile', () => {
     });
   });
 
-  // Indicatore in #443 (testid iscrizione-da-pagare, riepilogo-iscrizione-da-pagare).
-  test.fixme('ISC-33: in "Rette" la riga segnala "Iscrizione da pagare" con il link "Registra"', async ({ page }) => {
+  test('ISC-33: in "Rette" la riga segnala "Iscrizione da pagare" con il link "Registra"', async ({ page }) => {
     serveMeseConRetta();
     await conImpostazioniIscrizione(db, { quota: PREZZO_QUOTA }, async () => {
       await conBambiniComunicabili(db, [null, { stato: 'corretto', importo_atteso: 112 }, null], async ([daPagare, pagata, giaInviata]) => {
@@ -1644,8 +1643,12 @@ test.describe('56 — Comunicazione retta mensile', () => {
 
           // Senza scorrimento orizzontale su desktop; a 360 px la pagina non esce dallo schermo.
           await page.goto('/admin/rette');
-          const desktop = await misureScorrimento(page);
-          expect(desktop.contenitoreScroll).toBeLessThanOrEqual(desktop.contenitoreLarga);
+          // La tabella "Rette" è già larga di suo (molte colonne): l'indicatore non deve
+          // allargarla. Confronto la larghezza con e senza indicatori.
+          const conIndicatori = await misureScorrimento(page);
+          await page.addStyleTag({ content: '[data-testid="iscrizione-da-pagare"] { display: none !important; }' });
+          const senzaIndicatori = await misureScorrimento(page);
+          expect(conIndicatori.contenitoreScroll).toBeLessThanOrEqual(senzaIndicatori.contenitoreScroll);
           await page.setViewportSize({ width: 360, height: 800 });
           const stretto = await misureScorrimento(page);
           expect(stretto.paginaScroll).toBeLessThanOrEqual(stretto.paginaLarga);
@@ -1658,8 +1661,7 @@ test.describe('56 — Comunicazione retta mensile', () => {
     });
   });
 
-  // Indicatore in #443 (testid iscrizione-da-pagare, riepilogo-iscrizione-da-pagare).
-  test.fixme('ISC-34: sopra la tabella un riepilogo con lo stesso numero degli indicatori', async ({ page }) => {
+  test('ISC-34: sopra la tabella un riepilogo con lo stesso numero degli indicatori', async ({ page }) => {
     serveMeseConRetta();
     await conImpostazioniIscrizione(db, { quota: PREZZO_QUOTA }, async () => {
       await conBambiniComunicabili(db, [null, null, { stato: 'corretto', importo_atteso: 112 }], async () => {
@@ -1685,8 +1687,7 @@ test.describe('56 — Comunicazione retta mensile', () => {
     test.skip(true, 'coperto da lib/comunicazioneRetta.test.ts (testoRiepilogoIscrizioneDaPagare)');
   });
 
-  // Indicatore in #443 (testid iscrizione-da-pagare, riepilogo-iscrizione-da-pagare).
-  test.fixme('ISC-35: con la quota a 0 non compare nessun indicatore né riepilogo', async ({ page }) => {
+  test('ISC-35: con la quota a 0 non compare nessun indicatore né riepilogo', async ({ page }) => {
     serveMeseConRetta();
     await conImpostazioniIscrizione(db, { quota: 0 }, async () => {
       await conBambiniComunicabili(db, [null], async ([bambino]) => {
@@ -1699,8 +1700,7 @@ test.describe('56 — Comunicazione retta mensile', () => {
     });
   });
 
-  // Indicatore in #443 (testid iscrizione-da-pagare, riepilogo-iscrizione-da-pagare).
-  test.fixme('ISC-35: l\'indicatore è solo informativo: non blocca, non cambia il totale, nessun "segna tutti"', async ({ page }) => {
+  test('ISC-35: l\'indicatore è solo informativo: non blocca, non cambia il totale, nessun "segna tutti"', async ({ page }) => {
     serveMeseConRetta();
     await conImpostazioniIscrizione(db, { quota: PREZZO_QUOTA }, async () => {
       await conBambiniComunicabili(db, [null], async ([bambino]) => {

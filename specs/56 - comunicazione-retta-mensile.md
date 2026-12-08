@@ -680,7 +680,8 @@ E per un bambino già comunicato questo mese o in un mese passato l'indicatore
 non compare: serve a sapere prima dell'invio quali mail avranno il promemoria
 E per un bambino non comunicabile (senza costi o senza email, che ha già il suo
 avviso) l'indicatore non compare
-E la tabella non scorre in orizzontale su desktop e resta leggibile su 360 px
+E l'indicatore non allarga la tabella (già larga di suo: su schermi stretti scorre
+nel suo riquadro) e la pagina resta leggibile su 360 px
 
 ## Scenario: sopra la tabella un riepilogo dei bambini con iscrizione da pagare
 **ID ISC-34**

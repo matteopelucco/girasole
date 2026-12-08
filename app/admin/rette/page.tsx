@@ -4,7 +4,13 @@ import { FormConEsito } from '@/components/FormConEsito';
 import { PulsanteInvio } from '@/components/PulsanteInvio';
 import { requireAdmin } from '@/lib/auth';
 import { chiusurePerPeriodo } from '@/lib/calendarioScolastico';
-import { formattaImporto, giorniAperturaMese, meseRettaRichiesto, pastiNonUsufruiti } from '@/lib/comunicazioneRetta';
+import {
+  formattaImporto,
+  giorniAperturaMese,
+  meseRettaRichiesto,
+  pastiNonUsufruiti,
+  testoRiepilogoIscrizioneDaPagare,
+} from '@/lib/comunicazioneRetta';
 import {
   formattaDataOraItaliana,
   formattaMeseItaliano,
@@ -15,7 +21,7 @@ import {
   primoGiornoMese,
   ultimoGiornoMese,
 } from '@/lib/date';
-import { hrefVerificaBonifico } from '@/lib/pagamentiBambino';
+import { annoScolasticoDelMese, hrefVerificaBonifico } from '@/lib/pagamentiBambino';
 import { gettoniMesePrecedente } from '@/lib/prezzi';
 import { leggiPrezzi } from '@/lib/prezziDati';
 import { pastiEffettiviPerBambino } from '@/lib/retteDati';
@@ -249,6 +255,8 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
   let contenutoTabelle: React.ReactNode;
   let piePagina: React.ReactNode = null;
   let sottotitolo: React.ReactNode;
+  // Bambini da inviare con la quota di iscrizione da pagare (ISC-33, ISC-34).
+  let iscrizioniDaPagare = 0;
 
   if (eMeseCorrente) {
     const mesePrecedenteValore = mesePrecedente(meseVisualizzato);
@@ -338,6 +346,14 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
     const giorniApertura = giorniAperturaMese(meseVisualizzato, chiusure);
     const costiPerBambino = new Map((costi ?? []).map((c) => [c.bambino_id, c]));
     const comunicazionePerBambino = new Map((comunicazioni ?? []).map((c) => [c.bambino_id, c]));
+    // Da inviare = senza comunicazione del mese e con email configurata: gli
+    // stessi della riga "da inviare". Il numero alimenta il riepilogo (ISC-34).
+    const promemoriaDaInviare = new Map(
+      (bambini ?? [])
+        .filter((b) => !comunicazionePerBambino.has(b.id) && costiPerBambino.get(b.id)?.email_promemoria)
+        .map((b) => [b.id, promemoriaDelBambino(datiPromemoria, template?.testo_promemoria_iscrizione, meseVisualizzato, b.id)])
+    );
+    iscrizioniDaPagare = [...promemoriaDaInviare.values()].filter((p) => p.incluso).length;
     const creditoDebitoPerBambino = new Map(
       (creditiDebiti ?? []).map((c) => [c.bambino_id, { importo: Number(c.importo), nota: c.nota }])
     );
@@ -416,6 +432,7 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
         rettaMesePrecedente: rettaPrecedentePerBambino.get(bambino.id) ?? null,
       });
       const pastiEffettivi = pastiEffettiviPerBambinoMappa.get(bambino.id) ?? 0;
+      const promemoria = promemoriaDaInviare.get(bambino.id)!;
 
       return (
         <RigaRettaDaInviare
@@ -453,8 +470,11 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
           notaCreditoDebito={creditoDebito?.nota ?? null}
           oggettoTemplate={oggettoTemplate}
           corpoTemplate={corpoTemplate}
-          promemoriaIscrizione={
-            promemoriaDelBambino(datiPromemoria, template?.testo_promemoria_iscrizione, meseVisualizzato, bambino.id).testo
+          promemoriaIscrizione={promemoria.testo}
+          hrefRegistraIscrizione={
+            promemoria.incluso
+              ? `/admin/pagamenti-bambino?bambino=${encodeURIComponent(bambino.id)}&anno=${annoScolasticoDelMese(meseVisualizzato)}`
+              : null
           }
           formAction={inviaComunicazioneRettaSingola.bind(null, bambino.id, true)}
           formActionSenzaInvio={inviaComunicazioneRettaSingola.bind(null, bambino.id, false)}
@@ -539,6 +559,8 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
     );
   }
 
+  const testoRiepilogo = testoRiepilogoIscrizioneDaPagare(iscrizioniDaPagare);
+
   return (
     <NavHeader nome={profilo?.nome || user.email || ''} ruolo={profilo?.ruolo ?? null}>
       {/* Niente max-w (a differenza delle altre pagine admin): la
@@ -573,6 +595,11 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
 
         {eMeseCorrente ? (
           <FormConEsito action={inviaComunicazioniRetta}>
+            {testoRiepilogo && (
+              <p data-testid="riepilogo-iscrizione-da-pagare" className="mb-4 text-sm text-stone-700">
+                {testoRiepilogo}
+              </p>
+            )}
             {contenutoTabelle}
             {piePagina}
           </FormConEsito>
