@@ -18,9 +18,19 @@ export async function salvaModelloEmail(
     return { ok: false, messaggio: "Compila sia l'oggetto che il corpo del modello." };
   }
 
+  // Solo il modello delle rette ha il testo del promemoria dell'iscrizione
+  // (specs/56 ISC-23): se il campo c'è non può essere vuoto.
+  const campiExtra: Record<string, string> = {};
+  const testoPromemoria = formData.get('testo_promemoria_iscrizione');
+  if (typeof testoPromemoria === 'string') {
+    const testo = testoPromemoria.trim();
+    if (!testo) return { ok: false, messaggio: 'Compila il testo del promemoria iscrizione.' };
+    campiExtra.testo_promemoria_iscrizione = testo;
+  }
+
   const { error } = await supabase
     .from(tabella)
-    .update({ oggetto, corpo, updated_at: new Date().toISOString() })
+    .update({ oggetto, corpo, ...campiExtra, updated_at: new Date().toISOString() })
     .eq('id', true);
   if (error) {
     return { ok: false, messaggio: 'Impossibile salvare il modello.', dettaglio: error.message };

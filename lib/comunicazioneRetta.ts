@@ -1,6 +1,7 @@
 import { giorniInRange, primoGiornoMese, ultimoGiornoMese } from './date';
 import { isGiornoChiuso, type GiornoChiusura } from './calendarioScolastico';
 import { escapeHtml } from './htmlEscape';
+import { annoScolasticoDelMese, etichettaAnnoScolastico } from './pagamentiBambino';
 
 // Mese da mostrare/rivedere in "Rette" (specs/56, scenario "navigare a
 // un mese passato per rivedere le comunicazioni inviate"): quello
@@ -166,17 +167,52 @@ export function sostituisciPlaceholder(testo: string, valori: Record<string, str
   );
 }
 
+// Corpo della mail in testo semplice (specs/56 ISC-26, ISC-32): sostituisce i
+// segnaposto in un solo passaggio (un valore che contiene `{{...}}` non diventa
+// un segnaposto). Regola delle righe del promemoria della quota: se
+// `promemoria_iscrizione` è vuoto, la riga che contiene solo il segnaposto
+// sparisce (e con lei una delle due righe vuote che la circondavano); in una
+// riga con altro testo il segnaposto diventa vuoto e la riga perde gli spazi in
+// testa e in coda. Con il promemoria pieno, e per ogni altro segnaposto, le
+// righe restano com'erano nel modello. Funzione pura, nessun I/O.
+export function corpoTestoRetta(template: string, valori: Record<string, string>): string {
+  if (valori.promemoria_iscrizione !== '' || !template.includes(SEGNAPOSTO_PROMEMORIA)) {
+    return sostituisciPlaceholder(template, valori);
+  }
+  const righe: string[] = [];
+  let saltaVuota = false;
+  for (const riga of template.split('\n')) {
+    if (riga.trim() === SEGNAPOSTO_PROMEMORIA) {
+      // Se la riga sparita era preceduta da una riga vuota (o è la prima), la
+      // riga vuota che la segue non serve più.
+      saltaVuota = righe.length === 0 || righe[righe.length - 1].trim() === '';
+      continue;
+    }
+    if (saltaVuota && riga.trim() === '') {
+      saltaVuota = false;
+      continue;
+    }
+    saltaVuota = false;
+    righe.push(
+      riga.includes(SEGNAPOSTO_PROMEMORIA)
+        ? sostituisciPlaceholder(riga, valori).trim()
+        : sostituisciPlaceholder(riga, valori)
+    );
+  }
+  return righe.join('\n');
+}
+
 // Corpo HTML della mail (specs/56, "il markup nel template o nei dati è
-// mostrato come testo"): il template è solo testo, non HTML. Sostituisce i
-// segnaposto, escapa l'INTERO risultato (template e valori, es. il nome di
-// un bambino: dati non fidati) una sola volta e solo dopo trasforma gli a
-// capo in <br>, così gli unici tag nel corpo sono quelli aggiunti qui.
-// Escapare dopo la sostituzione equivale a escapare template e valori
-// separatamente: i segnaposto `{{chiave}}` non contengono caratteri
-// speciali HTML. L'oggetto della mail NON passa di qui: è testo semplice
-// (campo `subject` di Resend), non HTML. Funzione pura, nessun I/O.
+// mostrato come testo"): il template è solo testo, non HTML. Costruisce il
+// corpo in testo semplice (`corpoTestoRetta`), escapa l'INTERO risultato
+// (template e valori, es. il nome di un bambino: dati non fidati) una sola
+// volta e solo dopo trasforma gli a capo in <br>, così gli unici tag nel corpo
+// sono quelli aggiunti qui. Escapare dopo la sostituzione equivale a escapare
+// template e valori separatamente: i segnaposto `{{chiave}}` non contengono
+// caratteri speciali HTML. L'oggetto della mail NON passa di qui: è testo
+// semplice (campo `subject` di Resend), non HTML. Funzione pura, nessun I/O.
 export function corpoEmailHtmlRetta(template: string, valori: Record<string, string>): string {
-  return escapeHtml(sostituisciPlaceholder(template, valori)).replace(/\n/g, '<br>');
+  return escapeHtml(corpoTestoRetta(template, valori)).replace(/\n/g, '<br>');
 }
 
 // Formattazione euro condivisa tra la tabella di revisione (UI) e i
@@ -184,4 +220,74 @@ export function corpoEmailHtmlRetta(template: string, valori: Record<string, str
 // per lo stesso numero.
 export function formattaImporto(valore: number): string {
   return arrotonda(valore).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// --- Quota di iscrizione: promemoria nella mail (specs/56 ISC-23..ISC-36, #442) ---
+
+const SEGNAPOSTO_PROMEMORIA = '{{promemoria_iscrizione}}';
+
+// Testo predefinito del promemoria (ISC-23): lo stesso della migration 0078.
+// Il testo vero si modifica in "Modello email".
+export const TESTO_PROMEMORIA_ISCRIZIONE_PREDEFINITO =
+  'Promemoria iscrizione {{anno_scolastico}}: la quota di iscrizione di € {{importo_iscrizione}} (comprensiva di marca da bollo) non risulta ancora pagata. Va versata con un bonifico singolo, non cumulato con altre rette o pagamenti. Se hai già pagato, ignora questo messaggio.';
+
+export type RegistrazioneQuota = { anno_inizio: number; stato: string };
+
+// La quota di iscrizione del bambino è "da pagare" nel mese della retta
+// (specs/56, apertura della sezione): la quota è applicata (prezzo > 0; 0 o
+// mancante = nessuna), il mese non è luglio né agosto (nessuna retta) e
+// l'anno scolastico del mese non ha una registrazione pagata (corretta o con
+// importo diverso; nessuna riga o in attesa = da pagare). Se il bambino è
+// comunicabile lo decide chi chiama. Funzione pura, nessun I/O.
+export function quotaIscrizioneDaPagare(parametri: {
+  mese: string;
+  prezzoQuota: number | null;
+  registrazioni: RegistrazioneQuota[];
+}): boolean {
+  const { mese, prezzoQuota, registrazioni } = parametri;
+  if (prezzoQuota === null || !(prezzoQuota > 0)) return false;
+  const numeroMese = Number(mese.slice(5, 7));
+  if (numeroMese === 7 || numeroMese === 8) return false;
+  const anno = annoScolasticoDelMese(mese);
+  return !registrazioni.some(
+    (r) => r.anno_inizio === anno && (r.stato === 'corretto' || r.stato === 'importo_diverso')
+  );
+}
+
+// Testo del promemoria con i soli segnaposto `{{importo_iscrizione}}` (con la
+// virgola, es. "112,00") e `{{anno_scolastico}}` (es. "2026/2027"); ogni altro
+// segnaposto resta scritto com'è (ISC-32). Funzione pura.
+export function testoPromemoriaIscrizione(testo: string, importo: number, annoInizio: number): string {
+  return sostituisciPlaceholder(testo, {
+    importo_iscrizione: formattaImporto(importo),
+    anno_scolastico: etichettaAnnoScolastico(annoInizio),
+  });
+}
+
+export type PromemoriaIscrizione = { incluso: boolean; importo: number | null; testo: string };
+
+// Cosa va nella mail e nel log (ISC-24, ISC-25, ISC-28): incluso, importo
+// comunicato e testo già sostituito, oppure non incluso, nessun importo e
+// testo vuoto. Funzione pura, nessun I/O.
+export function calcolaPromemoriaIscrizione(parametri: {
+  testo: string;
+  mese: string;
+  prezzoQuota: number | null;
+  registrazioni: RegistrazioneQuota[];
+}): PromemoriaIscrizione {
+  if (parametri.prezzoQuota === null || !quotaIscrizioneDaPagare(parametri)) {
+    return { incluso: false, importo: null, testo: '' };
+  }
+  return {
+    incluso: true,
+    importo: parametri.prezzoQuota,
+    testo: testoPromemoriaIscrizione(parametri.testo, parametri.prezzoQuota, annoScolasticoDelMese(parametri.mese)),
+  };
+}
+
+// Riepilogo sopra la tabella "Rette" (ISC-34, #443); nessun testo con zero.
+export function testoRiepilogoIscrizioneDaPagare(numero: number): string | null {
+  if (numero <= 0) return null;
+  const bambini = numero === 1 ? '1 bambino' : `${numero} bambini`;
+  return `${bambini} con iscrizione da pagare: la mail conterrà il promemoria`;
 }

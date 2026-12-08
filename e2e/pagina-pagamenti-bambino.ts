@@ -480,8 +480,8 @@ export async function misureScorrimento(page: Page) {
 }
 
 // Comunicazione che conteneva il promemoria della quota (specs/56 ISC-28; ISC-37).
-// ASSUNZIONE sui nomi delle colonne (la spec 56 non li fissa): da confermare o
-// correggere con l'implementer.
+// Colonne definitive (specs/56, "Regole", migration di #442):
+// `promemoria_iscrizione_incluso` (boolean) e `importo_iscrizione_promemoria` (numeric(6,2)).
 export async function inserisciComunicazioneConPromemoria(
   db: SupabaseClient,
   bambino: BambinoFixture,
@@ -503,7 +503,7 @@ export async function inserisciComunicazioneConPromemoria(
       email_destinatario: 'e2e-quota@example.com',
       inviata_da_nome: 'E2E',
       promemoria_iscrizione_incluso: importoPromemoria !== null,
-      promemoria_iscrizione_importo: importoPromemoria,
+      importo_iscrizione_promemoria: importoPromemoria,
     })
     .select('id')
     .single();

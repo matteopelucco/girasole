@@ -1588,8 +1588,8 @@ test.describe('60 — Pagamenti bambino', () => {
       await expect(cellaStato(riga).getByText('Da verificare', { exact: true })).toBeVisible();
     });
 
-    // colonne in #442: `promemoria_iscrizione_*` di `comunicazioni_retta` arrivano con quella issue.
-    test.fixme('ISC-37: nella finestra di un mese si vede se la mail conteneva il promemoria', async ({
+    // Colonne di `comunicazioni_retta` della migration di #442: finché non esistono, l'inserimento fallisce (RED).
+    test('ISC-37: nella finestra di un mese si vede se la mail conteneva il promemoria', async ({
       page,
       bambino,
       adminDb,

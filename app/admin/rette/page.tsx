@@ -19,6 +19,7 @@ import { hrefVerificaBonifico } from '@/lib/pagamentiBambino';
 import { gettoniMesePrecedente } from '@/lib/prezzi';
 import { leggiPrezzi } from '@/lib/prezziDati';
 import { pastiEffettiviPerBambino } from '@/lib/retteDati';
+import { leggiDatiPromemoriaIscrizione, promemoriaDelBambino } from '@/lib/promemoriaIscrizione';
 import { raggruppaPerSezione } from '@/lib/sezioni';
 import { Pulsante } from '@/components/ui/pulsante';
 import { StatoVuoto } from '@/components/ui/stato-vuoto';
@@ -289,6 +290,7 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
       { data: presenzePrePost },
       { data: rettePrecedenti },
       prezziPredefiniti,
+      datiPromemoria,
     ] = await Promise.all([
         bambinoIds.length
           ? supabase.from('costi_bambini').select('*').in('bambino_id', bambinoIds)
@@ -308,7 +310,11 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
               .eq('mese_competenza', meseVisualizzato)
               .is('applicato_il', null)
           : Promise.resolve({ data: [] }),
-        supabase.from('impostazioni_email_retta').select('oggetto, corpo').eq('id', true).maybeSingle(),
+        supabase
+          .from('impostazioni_email_retta')
+          .select('oggetto, corpo, testo_promemoria_iscrizione')
+          .eq('id', true)
+          .maybeSingle(),
         chiusurePerPeriodo(supabase, primoGiornoMese(mesePrecedenteValore), ultimoGiornoMese(meseVisualizzato)),
         bambinoIds.length ? presenzePrePostMesePrecedente() : Promise.resolve({ data: [] }),
         // Retta inviata del mese precedente: dice cosa fu coperto dall'abbonamento.
@@ -322,6 +328,9 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
         // Prezzi predefiniti: abbonamento di riferimento per l'avviso sui
         // gettoni quando quello della scheda è 0 (RET-21). null se non leggibili.
         leggiPrezzi(supabase),
+        // Promemoria della quota di iscrizione (specs/56 ISC-24, ISC-30): prezzo e
+        // registrazioni del momento, per l'anteprima. L'invio rilegge tutto.
+        leggiDatiPromemoriaIscrizione(supabase, bambinoIds, meseVisualizzato),
       ]);
     const oggettoTemplate = template?.oggetto ?? 'Promemoria retta {{mese}}';
     const corpoTemplate = template?.corpo ?? '';
@@ -444,6 +453,9 @@ export default async function RettePage(props: { searchParams: Promise<{ mese?: 
           notaCreditoDebito={creditoDebito?.nota ?? null}
           oggettoTemplate={oggettoTemplate}
           corpoTemplate={corpoTemplate}
+          promemoriaIscrizione={
+            promemoriaDelBambino(datiPromemoria, template?.testo_promemoria_iscrizione, meseVisualizzato, bambino.id).testo
+          }
           formAction={inviaComunicazioneRettaSingola.bind(null, bambino.id, true)}
           formActionSenzaInvio={inviaComunicazioneRettaSingola.bind(null, bambino.id, false)}
         />
