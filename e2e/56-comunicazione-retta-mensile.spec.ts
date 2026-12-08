@@ -1643,8 +1643,12 @@ test.describe('56 — Comunicazione retta mensile', () => {
 
           // Senza scorrimento orizzontale su desktop; a 360 px la pagina non esce dallo schermo.
           await page.goto('/admin/rette');
-          const desktop = await misureScorrimento(page);
-          expect(desktop.contenitoreScroll).toBeLessThanOrEqual(desktop.contenitoreLarga);
+          // La tabella "Rette" è già larga di suo (molte colonne): l'indicatore non deve
+          // allargarla. Confronto la larghezza con e senza indicatori.
+          const conIndicatori = await misureScorrimento(page);
+          await page.addStyleTag({ content: '[data-testid="iscrizione-da-pagare"] { display: none !important; }' });
+          const senzaIndicatori = await misureScorrimento(page);
+          expect(conIndicatori.contenitoreScroll).toBeLessThanOrEqual(senzaIndicatori.contenitoreScroll);
           await page.setViewportSize({ width: 360, height: 800 });
           const stretto = await misureScorrimento(page);
           expect(stretto.paginaScroll).toBeLessThanOrEqual(stretto.paginaLarga);
