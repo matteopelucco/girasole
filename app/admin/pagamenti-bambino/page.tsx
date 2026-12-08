@@ -66,7 +66,7 @@ const COLONNE_QUOTA =
   'stato, importo_atteso, importo_ricevuto, nota_bonifico, nota, registrata_da_nome, registrata_il';
 
 const COLONNE_COMUNICAZIONE =
-  'id, mese, retta_mensile, marca_da_bollo, costo_pasti, conguaglio_pasti, costo_pre_asilo, costo_post_asilo, gettoni_pre_asilo, numero_gettoni_pre_asilo, gettoni_post_asilo, numero_gettoni_post_asilo, costi_extra, note_costi_extra, credito_debito, nota_credito_debito, totale, inviata_il, bonifico_stato, bonifico_importo_ricevuto, bonifico_nota, bonifico_verificato_da_nome, bonifico_verificato_il, nota_pagamento, modificata_il, modificata_da_nome, totale_mail';
+  'id, mese, retta_mensile, marca_da_bollo, costo_pasti, conguaglio_pasti, costo_pre_asilo, costo_post_asilo, gettoni_pre_asilo, numero_gettoni_pre_asilo, gettoni_post_asilo, numero_gettoni_post_asilo, costi_extra, note_costi_extra, credito_debito, nota_credito_debito, totale, inviata_il, bonifico_stato, bonifico_importo_ricevuto, bonifico_nota, bonifico_verificato_da_nome, bonifico_verificato_il, nota_pagamento, modificata_il, modificata_da_nome, totale_mail, promemoria_iscrizione_incluso, importo_iscrizione_promemoria';
 
 // Una sezione della finestra "Gestisci", con il suo titolo.
 function Sezione({ titolo, children }: { titolo: string; children: ReactNode }) {
@@ -525,6 +525,13 @@ export default async function PagamentiBambinoPage(
                                     Inviata il {dataEOra(comunicazione.inviata_il).data} alle{' '}
                                     {dataEOra(comunicazione.inviata_il).ora}
                                   </p>
+                                  {comunicazione.promemoria_iscrizione_incluso &&
+                                    comunicazione.importo_iscrizione_promemoria !== null && (
+                                      <p className="text-xs text-stone-600">
+                                        La mail conteneva il promemoria dell&apos;iscrizione (
+                                        {formattaImporto(Number(comunicazione.importo_iscrizione_promemoria))} €)
+                                      </p>
+                                    )}
                                   {comunicazione.modificata_il && (
                                     <>
                                       <p className="text-xs text-amber-800">

@@ -138,6 +138,7 @@ export function RigaRettaDaInviare({
   notaCreditoDebito,
   oggettoTemplate,
   corpoTemplate,
+  promemoriaIscrizione,
   formAction,
   formActionSenzaInvio,
 }: {
@@ -151,6 +152,8 @@ export function RigaRettaDaInviare({
   notaCreditoDebito: string | null;
   oggettoTemplate: string;
   corpoTemplate: string;
+  // Testo del promemoria della quota già sostituito, vuoto se non serve (ISC-30).
+  promemoriaIscrizione: string;
   formAction: (formData: FormData) => void | Promise<void>;
   formActionSenzaInvio: (formData: FormData) => void | Promise<void>;
 }) {
@@ -250,6 +253,7 @@ export function RigaRettaDaInviare({
             notaCreditoDebito={notaCreditoDebito}
             oggettoTemplate={oggettoTemplate}
             corpoTemplate={corpoTemplate}
+            promemoriaIscrizione={promemoriaIscrizione}
             formAction={formAction}
             formActionSenzaInvio={formActionSenzaInvio}
           />

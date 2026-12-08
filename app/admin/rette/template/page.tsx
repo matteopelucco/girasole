@@ -25,12 +25,29 @@ const PLACEHOLDER_DISPONIBILI = [
   '{{totale}}',
 ];
 
+// Segnaposto della quota di iscrizione (specs/56 ISC-23), con la spiegazione.
+const PLACEHOLDER_ISCRIZIONE = [
+  {
+    segnaposto: '{{promemoria_iscrizione}}',
+    spiegazione:
+      'da mettere nel corpo: diventa il testo del promemoria se la quota di iscrizione non è pagata, altrimenti sparisce (con la sua riga). Non entra nel totale.',
+  },
+  {
+    segnaposto: '{{importo_iscrizione}}',
+    spiegazione: 'da usare nel testo del promemoria: importo della quota (es. 112,00).',
+  },
+  {
+    segnaposto: '{{anno_scolastico}}',
+    spiegazione: 'da usare nel testo del promemoria: anno scolastico (es. 2026/2027).',
+  },
+];
+
 export default async function TemplateEmailRettaPage() {
   const { supabase, user, profilo } = await requireAdmin();
 
   const { data: template } = await supabase
     .from('impostazioni_email_retta')
-    .select('oggetto, corpo, updated_at')
+    .select('oggetto, corpo, testo_promemoria_iscrizione, updated_at')
     .eq('id', true)
     .maybeSingle();
 
@@ -43,6 +60,7 @@ export default async function TemplateEmailRettaPage() {
       titolo="Modello email retta"
       descrizione="Placeholder disponibili (sostituiti con i dati del bambino e del mese al momento dell'invio, importi già formattati in euro):"
       placeholder={PLACEHOLDER_DISPONIBILI}
+      segnapostiSpiegati={PLACEHOLDER_ISCRIZIONE}
       action={aggiornaTemplateEmailRetta}
       modello={template}
     />

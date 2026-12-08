@@ -10,6 +10,7 @@ import {
   riepilogoRigaRetta,
   sostituisciPlaceholder,
   type ParametriRiepilogoRetta,
+  type PromemoriaIscrizione,
   type RiepilogoRetta,
 } from '@/lib/comunicazioneRetta';
 import { emailsDaCampo } from '@/lib/costiBambino';
@@ -17,6 +18,7 @@ import { annullaInvioPossibile } from '@/lib/pagamentiBambino';
 import { meseDaData, mesePrecedente, oggi, formattaMeseItaliano, primoGiornoMese, ultimoGiornoMese } from '@/lib/date';
 import { destinatarioNotifiche, inviaEmail } from '@/lib/email';
 import { pastiEffettiviPerBambino } from '@/lib/retteDati';
+import { leggiDatiPromemoriaIscrizione, promemoriaDelBambino } from '@/lib/promemoriaIscrizione';
 import type { EsitoAzione } from '@/components/FormConEsito';
 
 // Testo di un campo del modulo: un valore mancante o non testuale (es. un
@@ -124,7 +126,8 @@ function placeholderRetta(
   riepilogo: RiepilogoRetta,
   numeriGettoni: NumeriGettoni,
   noteExtra: string | null,
-  notaCreditoDebito: string | null
+  notaCreditoDebito: string | null,
+  promemoria: PromemoriaIscrizione
 ): Record<string, string> {
   return {
     nome: bambino.nome,
@@ -145,10 +148,14 @@ function placeholderRetta(
     credito_debito: formattaImporto(riepilogo.creditoDebito),
     nota_credito_debito: notaCreditoDebito ?? '',
     totale: formattaImporto(riepilogo.totale),
+    // Il promemoria della quota non è mai nel totale (specs/56 ISC-27).
+    promemoria_iscrizione: promemoria.testo,
   };
 }
 
-type TemplateRetta = { oggetto: string; corpo: string } | null;
+type TemplateRetta = { oggetto: string; corpo: string; testo_promemoria_iscrizione: string } | null;
+
+const COLONNE_TEMPLATE = 'oggetto, corpo, testo_promemoria_iscrizione';
 
 // Invia la mail a un bambino e registra il log in comunicazioni_retta
 // (specs/56): stessa sequenza "invia, poi registra solo se l'invio è
@@ -168,13 +175,22 @@ async function inviaEPersistiComunicazione(
   numeriGettoni: NumeriGettoni,
   noteExtra: string | null,
   notaCreditoDebito: string | null,
+  promemoria: PromemoriaIscrizione,
   template: TemplateRetta,
   inviataDa: { id: string; nome: string },
   // false = "Conferma senza inviare" (specs/56): stessa sequenza, ma il
   // solo passo dell'invio e-mail (famiglia e copia all'asilo) è saltato.
   inviaMail: boolean
 ): Promise<boolean> {
-  const valoriPlaceholder = placeholderRetta(bambino, mese, riepilogo, numeriGettoni, noteExtra, notaCreditoDebito);
+  const valoriPlaceholder = placeholderRetta(
+    bambino,
+    mese,
+    riepilogo,
+    numeriGettoni,
+    noteExtra,
+    notaCreditoDebito,
+    promemoria
+  );
   const oggetto = sostituisciPlaceholder(template?.oggetto ?? 'Promemoria retta {{mese}}', valoriPlaceholder);
   // Corpo: testo escapato (specs/56); oggetto: testo semplice, non HTML.
   const corpoHtml = corpoEmailHtmlRetta(template?.corpo ?? '', valoriPlaceholder);
@@ -215,6 +231,9 @@ async function inviaEPersistiComunicazione(
     credito_debito: riepilogo.creditoDebito,
     nota_credito_debito: notaCreditoDebito,
     totale: riepilogo.totale,
+    // Cosa è stato comunicato (specs/56 ISC-28), deciso dal server adesso.
+    promemoria_iscrizione_incluso: promemoria.incluso,
+    importo_iscrizione_promemoria: promemoria.importo,
     email_destinatario: email,
     inviata_da: inviataDa.id,
     inviata_da_nome: inviataDa.nome,
@@ -262,14 +281,14 @@ export async function inviaComunicazioniRetta(
   const bambinoIds = (bambini ?? []).map((b) => b.id);
   if (!bambinoIds.length) return { ok: false, messaggio: 'Nessun bambino attivo.' };
 
-  const [{ data: costi }, { data: giaInviate }, { data: template }, { data: creditiDebiti }, dati, pastiEffettivi] =
+  const [{ data: costi }, { data: giaInviate }, { data: template }, { data: creditiDebiti }, dati, pastiEffettivi, datiPromemoria] =
     await Promise.all([
       supabase
         .from('costi_bambini')
         .select(`bambino_id, email_promemoria, ${COLONNE_COSTI_RIEPILOGO}`)
         .in('bambino_id', bambinoIds),
       supabase.from('comunicazioni_retta').select('bambino_id').eq('mese', meseCorrente).in('bambino_id', bambinoIds),
-      supabase.from('impostazioni_email_retta').select('oggetto, corpo').eq('id', true).maybeSingle(),
+      supabase.from('impostazioni_email_retta').select(COLONNE_TEMPLATE).eq('id', true).maybeSingle(),
       // specs/58: il credito/debito "da conteggiare" non è più un campo
       // del form (non modificabile in tabella) — il valore effettivamente
       // comunicato è sempre quello letto qui, mai quello del client.
@@ -281,6 +300,7 @@ export async function inviaComunicazioniRetta(
         .is('applicato_il', null),
       datiMese(supabase, meseCorrente),
       pastiEffettiviPerBambino(supabase, bambinoIds, mesePrecedente(meseCorrente)),
+      leggiDatiPromemoriaIscrizione(supabase, bambinoIds, meseCorrente),
     ]);
 
   const costiPerBambino = new Map((costi ?? []).map((c) => [c.bambino_id, c]));
@@ -325,6 +345,7 @@ export async function inviaComunicazioniRetta(
       numeriGettoniDalForm(formData, bambino.id),
       noteExtra,
       notaCreditoDebito,
+      promemoriaDelBambino(datiPromemoria, template?.testo_promemoria_iscrizione, meseCorrente, bambino.id),
       template,
       inviataDa,
       true
@@ -374,7 +395,7 @@ export async function inviaComunicazioneRettaSingola(bambinoId: string, inviaMai
 
   const meseCorrente = meseDaData(oggi());
 
-  const [{ data: bambino }, { data: costiBambino }, { data: giaInviata }, { data: template }, { data: creditoDebito }, dati, pastiEffettivi] =
+  const [{ data: bambino }, { data: costiBambino }, { data: giaInviata }, { data: template }, { data: creditoDebito }, dati, pastiEffettivi, datiPromemoria] =
     await Promise.all([
       supabase.from('bambini').select('id, nome, cognome').eq('id', bambinoId).eq('attiva', true).maybeSingle(),
       supabase
@@ -388,7 +409,7 @@ export async function inviaComunicazioneRettaSingola(bambinoId: string, inviaMai
         .eq('mese', meseCorrente)
         .eq('bambino_id', bambinoId)
         .maybeSingle(),
-      supabase.from('impostazioni_email_retta').select('oggetto, corpo').eq('id', true).maybeSingle(),
+      supabase.from('impostazioni_email_retta').select(COLONNE_TEMPLATE).eq('id', true).maybeSingle(),
       // specs/58: stesso motivo di inviaComunicazioniRetta sopra — il
       // credito/debito non è più un campo del form.
       supabase
@@ -400,6 +421,7 @@ export async function inviaComunicazioneRettaSingola(bambinoId: string, inviaMai
         .maybeSingle(),
       datiMese(supabase, meseCorrente),
       pastiEffettiviPerBambino(supabase, [bambinoId], mesePrecedente(meseCorrente)),
+      leggiDatiPromemoriaIscrizione(supabase, [bambinoId], meseCorrente),
     ]);
 
   if (!bambino || giaInviata || !costiBambino?.email_promemoria) {
@@ -427,6 +449,7 @@ export async function inviaComunicazioneRettaSingola(bambinoId: string, inviaMai
     numeriGettoniDalForm(formData, bambinoId),
     noteExtra,
     notaCreditoDebito,
+    promemoriaDelBambino(datiPromemoria, template?.testo_promemoria_iscrizione, meseCorrente, bambinoId),
     template,
     { id: user.id, nome: inviataDaNome },
     inviaMail

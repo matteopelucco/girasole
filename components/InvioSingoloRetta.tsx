@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { PulsanteInvio } from './PulsanteInvio';
 import { Finestra } from './ui/finestra';
 import { Pulsante } from './ui/pulsante';
-import { formattaImporto, importoDaCampoRetta, sostituisciPlaceholder } from '@/lib/comunicazioneRetta';
+import { corpoTestoRetta, formattaImporto, importoDaCampoRetta, sostituisciPlaceholder } from '@/lib/comunicazioneRetta';
 import { formattaMeseItaliano } from '@/lib/date';
 
 // Suffisso del name di ciascun campo importo MODIFICABILE della riga
@@ -63,6 +63,7 @@ export function InvioSingoloRetta({
   notaCreditoDebito,
   oggettoTemplate,
   corpoTemplate,
+  promemoriaIscrizione,
   formAction,
   formActionSenzaInvio,
 }: {
@@ -81,6 +82,9 @@ export function InvioSingoloRetta({
   notaCreditoDebito: string | null;
   oggettoTemplate: string;
   corpoTemplate: string;
+  // Testo del promemoria della quota già sostituito (letto dal server con la
+  // pagina), vuoto se la quota non è da pagare: non entra nel totale (ISC-27).
+  promemoriaIscrizione: string;
   formAction: (formData: FormData) => void | Promise<void>;
   // Stessa azione con l'invio e-mail disattivato (fissato dalla pagina).
   formActionSenzaInvio: (formData: FormData) => void | Promise<void>;
@@ -117,13 +121,14 @@ export function InvioSingoloRetta({
       valori[chiave] = String(Number(campo?.value) || 0);
     }
     valori.totale = formattaImporto(totale);
+    valori.promemoria_iscrizione = promemoriaIscrizione;
 
     const campoNota = riga.querySelector<HTMLInputElement>(`[name="note_extra_${bambinoId}"]`);
     valori.note_costi_extra = campoNota?.value ?? '';
 
     setAnteprima({
       oggetto: sostituisciPlaceholder(oggettoTemplate, valori),
-      corpo: sostituisciPlaceholder(corpoTemplate, valori),
+      corpo: corpoTestoRetta(corpoTemplate, valori),
     });
   }
 
