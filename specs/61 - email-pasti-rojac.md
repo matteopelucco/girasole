@@ -1,4 +1,4 @@
-# 61 — Mail mensile dei pasti a Rojac
+# 61 — Mail mensile dei pasti a Rojac e relativi modelli
 
 ## Attori
 Solo Admin. Maestra, assistente e genitore non vedono né l'invio né il
@@ -27,7 +27,7 @@ Dato che sono autenticato come admin e ho aperto "Report" in vista
 Allora sotto l'elenco "Comunicazione pasti" vedo il riquadro "Mail
 mensile a Rojac" con il numero di pasti bambini, il numero di pasti
 insegnanti e il totale dei pasti del mese
-E vedo il pulsante "Invia a Rojac" e il link "Modello email Rojac"
+E vedo il pulsante "Invia a Rojac" e il link "Modelli email Rojac"
 
 ## Scenario: i pasti insegnanti sono 2 per ogni giorno di scuola
 Dato che sto guardando il riquadro "Mail mensile a Rojac" di un mese
@@ -141,15 +141,68 @@ Quando provo a leggere o a scrivere nel registro degli invii a Rojac
 Allora il database me lo impedisce (RLS): solo l'admin legge e inserisce,
 e nessuno modifica o cancella le righe
 
-## Scenario: modificare il modello della mail
-Dato che sono su "Modello email Rojac" (raggiungibile dal riquadro nel
-report)
-Quando modifico oggetto e/o corpo, usando i segnaposto disponibili
-documentati in pagina, e salvo
+## Scenario: la pagina dei modelli mostra tre modelli
+Dato che sono autenticato come admin
+Quando apro "Modelli email Rojac" (`/admin/rojac/template`)
+Allora vedo tre modelli, ciascuno con oggetto, corpo, i propri segnaposto
+documentati e il pulsante "Salva modello": "Mail mensile a Rojac",
+"Mail giornaliera a Rojac" e "Notifica all'asilo"
+
+## Scenario: la pagina si raggiunge da Impostazioni e dal report
+Dato che sono autenticato come admin
+Allora "Modelli email Rojac" è tra le sottosezioni di "Impostazioni"
+E il riquadro "Mail mensile a Rojac" del report ha il link "Modelli email
+Rojac" che porta alla stessa pagina
+
+## Scenario: modificare il modello della mail mensile
+Dato che sono su "Modelli email Rojac"
+Quando modifico oggetto e/o corpo del modello mensile, usando i segnaposto
+disponibili documentati in pagina, e premo "Salva modello" in quel modello
 Allora il nuovo modello viene salvato e usato dalle prossime anteprime e
 dai prossimi invii
 E vedo la data/ora dell'ultimo salvataggio aggiornarsi sotto il pulsante
-"Salva modello" (specs/05)
+"Salva modello" di quel modello (specs/05)
+
+## Scenario: modificare il modello della mail giornaliera a Rojac
+Dato che sono su "Modelli email Rojac"
+Quando modifico oggetto e corpo del modello giornaliero e premo "Salva
+modello" in quel modello
+Allora il modello giornaliero viene salvato e vedo "Ultimo salvataggio"
+sotto il suo pulsante
+E gli altri due modelli restano invariati
+
+## Scenario: modificare il modello della notifica all'asilo
+Dato che sono su "Modelli email Rojac"
+Quando modifico oggetto e corpo della notifica all'asilo e premo "Salva
+modello" in quel modello
+Allora la notifica viene salvata e vedo "Ultimo salvataggio" sotto il suo
+pulsante
+E gli altri due modelli restano invariati
+
+## Scenario: i modelli nuovi partono con un testo di default
+Dato che la migration dei modelli è stata applicata
+Allora il modello giornaliero e la notifica all'asilo hanno già un oggetto
+e un corpo di default (vedi "Regole"), modificabili dall'admin
+
+## Scenario: salvare un modello con oggetto o corpo vuoto
+Dato che sono su "Modelli email Rojac"
+Quando svuoto l'oggetto o il corpo di un modello e premo "Salva modello"
+Allora vedo un messaggio d'errore chiaro (specs/05) e il modello non cambia
+
+## Scenario: i modelli sono leggibili e scrivibili solo dall'admin (RLS)
+Dato che sono autenticato come maestra, assistente o genitore, oppure non
+sono autenticato
+Quando provo a leggere o modificare le tabelle dei modelli giornaliero e
+notifica
+Allora il database me lo impedisce (RLS e GRANT): solo l'admin legge e
+modifica; nessuno inserisce né cancella righe
+
+## Scenario: la maestra legge solo il modello giornaliero tramite funzione
+Dato che sono autenticato come maestra (o admin)
+Quando chiamo la funzione `modello_email_rojac_giornaliero()`
+Allora ricevo soltanto oggetto e corpo del modello giornaliero
+E assistente, genitore, utenti senza profilo e anonimo sono respinti con
+un errore (SQLSTATE 42501), mai con un risultato vuoto
 
 ## Scenario: accesso negato a chi non è admin
 Dato che sono autenticato come maestra, assistente o genitore
@@ -199,6 +252,38 @@ Allora vengo reindirizzato alla dashboard
   scrittura sul database di test).
 - La stessa migration 0062 aggiunge il valore `rojac_non_inviata` al
   vincolo su `allarmi_inviati.tipo`, usato dall'allarme di specs/07.
+
+- **Modelli della mail giornaliera e della notifica all'asilo** (issue
+  #456): due tabelle a riga singola, come `impostazioni_email_rojac`,
+  `impostazioni_email_rojac_giornaliera` e
+  `impostazioni_email_rojac_notifica` (migration 0079), con RLS e GRANT:
+  SELECT e UPDATE solo all'admin, nessun INSERT né DELETE, nessun accesso
+  per `anon`. La maestra, che deve comporre l'anteprima della mail
+  giornaliera (specs/16, issue #457), non legge la tabella: chiama la
+  funzione `security definer` `modello_email_rojac_giornaliero()` (ruolo
+  verificato dentro: solo admin e maestra, gli altri ricevono 42501), che
+  restituisce solo `oggetto` e `corpo`. La notifica all'asilo non ha
+  funzione di lettura: la compone il server.
+- Segnaposto del **modello giornaliero**: `{{data}}`, `{{pasti_bambini}}`,
+  `{{pasti_insegnanti}}`, `{{totale_pasti}}`, `{{elenco_bambini}}`,
+  `{{comunicato_da}}`. Segnaposto della **notifica all'asilo**: `{{data}}`,
+  `{{numero_pasti}}`, `{{comunicato_da}}`, `{{esito_mail_rojac}}`.
+  `{{esito_mail_rojac}}` è calcolato dopo l'invio a Rojac: "inviata" solo se
+  la mail è partita davvero, altrimenti "non inviata" con il motivo tra
+  parentesi (invio fallito, data passata, indirizzo di Rojac non
+  configurato). Un segnaposto sconosciuto resta invariato.
+- `{{elenco_bambini}}` è un unico blocco HTML (elenco puntato: nome del
+  bambino e, se c'è, la nota del pasto); nomi e note sono escapati. Il resto
+  del modello è escapato e gli a capo diventano `<br>`. Logica pura in
+  `lib/emailPastiRojac.ts` (con unit test). L'invio e l'anteprima della mail
+  giornaliera sono in specs/16 (issue #457): qui solo i modelli.
+- Testi di default (seed della migration 0079, modificabili): giornaliero,
+  oggetto `Pasti del {{data}} — Asilo Sartorio`, corpo con saluto, elenco
+  dei bambini, pasti bambini e insegnanti, totale, "Comunicato da
+  {{comunicato_da}}" e firma; notifica, oggetto `Pasti comunicati a Rojac —
+  {{data}}`, corpo "{{comunicato_da}} ha comunicato a Rojac {{numero_pasti}}
+  pasti per il {{data}}." più la riga "Mail a Rojac: {{esito_mail_rojac}}".
+  Il modello mensile resta invariato.
 
 ## Fuori scope
 - Invio automatico a fine mese e modifica dell'indirizzo di Rojac da

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { SOTTOSEZIONI_IMPOSTAZIONI } from './impostazioniAvanzate';
 
 describe('SOTTOSEZIONI_IMPOSTAZIONI', () => {
-  it('elenca, in questo ordine, Reset giornata, Parametri di funzionamento, Azioni e Utenti', () => {
+  it('elenca, in questo ordine, Reset giornata, Parametri di funzionamento, Azioni, Modelli email Rojac e Utenti', () => {
     expect(SOTTOSEZIONI_IMPOSTAZIONI.map((s) => [s.titolo, s.href])).toEqual([
       ['Reset giornata', '/admin/reset-giornata'],
       ['Parametri di funzionamento', '/admin/parametri-funzionamento'],
       ['Azioni', '/admin/cron-job'],
+      ['Modelli email Rojac', '/admin/rojac/template'],
       ['Utenti', '/admin/maestre'],
     ]);
   });

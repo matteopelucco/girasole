@@ -8,7 +8,7 @@ import { TestoLungo } from '@/components/ui/testo-lungo';
 import { formattaDataOraItaliana } from '@/lib/date';
 import { cn } from '@/lib/utils';
 
-function FormModelloEmail({
+export function FormModelloEmail({
   action,
   oggetto,
   corpo,

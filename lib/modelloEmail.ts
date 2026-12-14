@@ -8,7 +8,11 @@ import type { EsitoAzione } from '@/components/FormConEsito';
 // l'utente sia admin (requireAdmin) e rivalida la propria pagina.
 export async function salvaModelloEmail(
   supabase: SupabaseClient,
-  tabella: 'impostazioni_email_retta' | 'impostazioni_email_rojac',
+  tabella:
+    | 'impostazioni_email_retta'
+    | 'impostazioni_email_rojac'
+    | 'impostazioni_email_rojac_giornaliera'
+    | 'impostazioni_email_rojac_notifica',
   formData: FormData
 ): Promise<EsitoAzione> {
   const oggetto = ((formData.get('oggetto') as string) || '').trim();

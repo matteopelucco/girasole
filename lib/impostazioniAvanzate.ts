@@ -30,6 +30,12 @@ export const SOTTOSEZIONI_IMPOSTAZIONI: SottosezioneImpostazioni[] = [
     icona: '⏰',
   },
   {
+    href: '/admin/rojac/template',
+    titolo: 'Modelli email Rojac',
+    descrizione: 'Modifica i testi della mail mensile e della mail giornaliera a Rojac e della notifica all\'asilo.',
+    icona: '✉️',
+  },
+  {
     href: '/admin/maestre',
     titolo: 'Utenti',
     descrizione: 'Gestisci gli utenti e i loro ruoli, e assegna maestre e assistenti alle sezioni.',
