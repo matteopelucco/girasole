@@ -17,7 +17,28 @@ export const SEGNAPOSTI_GIORNALIERO = [
 
 export const SEGNAPOSTI_NOTIFICA = ['{{data}}', '{{numero_pasti}}', '{{comunicato_da}}', '{{esito_mail_rojac}}'];
 
-export type BambinoPasto = { nome: string; nota?: string | null };
+// `classe` (opzionale, #457): se presente l'elenco è raggruppato per classe,
+// nell'ordine di prima comparsa; senza, resta l'elenco piatto di prima.
+export type BambinoPasto = { nome: string; nota?: string | null; classe?: string | null };
+
+function raggruppaPerClasse(bambini: BambinoPasto[]): { classe: string | null; bambini: BambinoPasto[] }[] {
+  const gruppi: { classe: string | null; bambini: BambinoPasto[] }[] = [];
+  for (const b of bambini) {
+    const classe = b.classe ?? null;
+    const gruppo = gruppi.find((g) => g.classe === classe);
+    if (gruppo) gruppo.bambini.push(b);
+    else gruppi.push({ classe, bambini: [b] });
+  }
+  return gruppi;
+}
+
+function voceTesto(b: BambinoPasto): string {
+  return `- ${b.nome}${b.nota?.trim() ? ` (${b.nota.trim()})` : ''}`;
+}
+
+function voceHtml(b: BambinoPasto): string {
+  return `<li>${escapeHtml(b.nome)}${b.nota?.trim() ? ` (${escapeHtml(b.nota.trim())})` : ''}</li>`;
+}
 
 export type EsitoMailRojac = 'inviata' | 'fallita' | 'data_passata' | 'non_configurata';
 
@@ -36,22 +57,22 @@ export function testoEsitoMailRojac(esito: EsitoMailRojac): string {
   }
 }
 
-// Elenco dei bambini con pasto in testo semplice, una riga per bambino.
+// Elenco dei bambini con pasto in testo semplice, una riga per bambino
+// (con la classe come titolo di gruppo, se i bambini ne hanno una).
 export function elencoBambiniTesto(bambini: BambinoPasto[]): string {
   if (bambini.length === 0) return 'Nessun bambino con pasto.';
-  return bambini
-    .map((b) => `- ${b.nome}${b.nota?.trim() ? ` (${b.nota.trim()})` : ''}`)
-    .join('\n');
+  return raggruppaPerClasse(bambini)
+    .map((g) => (g.classe ? `${g.classe}:\n` : '') + g.bambini.map(voceTesto).join('\n'))
+    .join('\n\n');
 }
 
-// Elenco dei bambini come unico blocco HTML: nomi e note sono dati non
-// fidati, quindi escapati.
+// Elenco dei bambini come unico blocco HTML: nomi, classi e note sono dati
+// non fidati, quindi escapati.
 export function elencoBambiniHtml(bambini: BambinoPasto[]): string {
   if (bambini.length === 0) return '<p>Nessun bambino con pasto.</p>';
-  const voci = bambini
-    .map((b) => `<li>${escapeHtml(b.nome)}${b.nota?.trim() ? ` (${escapeHtml(b.nota.trim())})` : ''}</li>`)
+  return raggruppaPerClasse(bambini)
+    .map((g) => (g.classe ? `<p><strong>${escapeHtml(g.classe)}</strong></p>` : '') + `<ul>${g.bambini.map(voceHtml).join('')}</ul>`)
     .join('');
-  return `<ul>${voci}</ul>`;
 }
 
 // Corpo HTML: il modello è testo, non markup. Un solo passaggio sui

@@ -103,3 +103,23 @@ describe('componiNotificaAsilo', () => {
     }
   });
 });
+
+describe('elenco raggruppato per classe (#457)', () => {
+  const bambini = [
+    { nome: 'Anna R.', classe: 'Girasoli', nota: 'senza glutine' },
+    { nome: 'Luca B.', classe: 'Margherite' },
+    { nome: 'Sara C.', classe: 'Girasoli' },
+  ];
+
+  it('in testo: un titolo per classe, nell\'ordine di prima comparsa', () => {
+    expect(elencoBambiniTesto(bambini)).toBe(
+      'Girasoli:\n- Anna R. (senza glutine)\n- Sara C.\n\nMargherite:\n- Luca B.'
+    );
+  });
+
+  it('in HTML: titolo e lista per classe, con classe e note escapate', () => {
+    expect(elencoBambiniHtml([{ nome: 'A', classe: '<b>X</b>', nota: '&' }])).toBe(
+      '<p><strong>&lt;b&gt;X&lt;/b&gt;</strong></p><ul><li>A (&amp;)</li></ul>'
+    );
+  });
+});

@@ -35,17 +35,24 @@ async function scrivi(promessa: PromiseLike<{ error: { message: string } | null 
 }
 
 // Presenza "presente" e pasto "sì" del bambino fixture sulla data passata.
-async function segnaPresenteConPasto(db: SupabaseClient, bambino: BambinoFixture): Promise<void> {
+// `data` e `nota` (nota pasto, specs/14) servono agli e2e dell'anteprima
+// della mail giornaliera (specs/16, #457), che usano date passate proprie.
+export async function segnaPresenteConPasto(
+  db: SupabaseClient,
+  bambino: BambinoFixture,
+  data: string = DATA_PASSATA_COMUNICATA,
+  nota: string | null = null
+): Promise<void> {
   await scrivi(
     db.from('presenze').upsert(
-      { bambino_id: bambino.id, data: DATA_PASSATA_COMUNICATA, stato: 'presente' },
+      { bambino_id: bambino.id, data, stato: 'presente' },
       { onConflict: 'bambino_id,data' }
     ),
     'Presenza del bambino fixture sulla data passata non salvata'
   );
   await scrivi(
     db.from('pasti').upsert(
-      { bambino_id: bambino.id, data: DATA_PASSATA_COMUNICATA, mangiato: 'si' },
+      { bambino_id: bambino.id, data, mangiato: 'si', note: nota },
       { onConflict: 'bambino_id,data' }
     ),
     'Pasto del bambino fixture sulla data passata non salvato'
@@ -64,13 +71,13 @@ async function giaComunicata(db: SupabaseClient): Promise<boolean> {
 
 // Mette "presente" ai bambini attivi che non hanno ancora una presenza sulla
 // data passata (solo quelli: le presenze già segnate restano com'erano).
-async function completaPresenze(db: SupabaseClient): Promise<void> {
+export async function completaPresenze(db: SupabaseClient, data: string = DATA_PASSATA_COMUNICATA): Promise<void> {
   const { data: attivi, error } = await db.from('bambini').select('id').eq('attiva', true);
   if (error) throw new Error(`Lettura dei bambini attivi non riuscita: ${error.message}`);
   const { data: presenti, error: errPresenti } = await db
     .from('presenze')
     .select('bambino_id')
-    .eq('data', DATA_PASSATA_COMUNICATA);
+    .eq('data', data);
   if (errPresenti) throw new Error(`Lettura delle presenze non riuscita: ${errPresenti.message}`);
 
   const conPresenza = new Set((presenti ?? []).map((p) => p.bambino_id as string));
@@ -78,7 +85,7 @@ async function completaPresenze(db: SupabaseClient): Promise<void> {
   if (mancanti.length === 0) return;
   await scrivi(
     db.from('presenze').upsert(
-      mancanti.map((id) => ({ bambino_id: id, data: DATA_PASSATA_COMUNICATA, stato: 'presente' })),
+      mancanti.map((id) => ({ bambino_id: id, data, stato: 'presente' })),
       { onConflict: 'bambino_id,data' }
     ),
     'Presenze mancanti sulla data passata non salvate'

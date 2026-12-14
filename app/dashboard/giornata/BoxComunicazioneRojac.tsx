@@ -1,10 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CardRiepilogo } from '@/components/CardRiepilogo';
-import { ConfermaAzione } from '@/components/ConfermaAzione';
-import { puoScrivereData } from '@/lib/auth';
+import { ConfermaPastiRojac } from '@/components/ConfermaPastiRojac';
+import { Avviso } from '@/components/ui/avviso';
+import { puoScrivereData, requireProfilo } from '@/lib/auth';
+import { testoEsitoMailRojac, type EsitoMailRojac } from '@/lib/emailPastiRojac';
+import { caricaAnteprimaMailRojac } from '@/lib/mailGiornalieraRojacDati';
+import {
+  AVVISO_MAIL_ROJAC_FALLITA,
+  AVVISO_MAIL_ROJAC_NON_CONFIGURATA,
+  avvisoAnteprimaMailRojac,
+  esitoMailRojacValido,
+  nomeComunicante,
+} from '@/lib/mailGiornalieraRojac';
 import { formattaDataOraItaliana } from '@/lib/date';
 import {
-  contaPastiSiOggiTuttoAsilo,
   bambiniSenzaPresenzaOggiTuttoAsilo,
   bambiniConIncoerenzeOggiTuttoAsilo,
   TELEFONO_ROJAC,
@@ -20,6 +29,19 @@ export type ComunicazioneGiorno = {
 };
 
 const TITOLO = 'Comunicazione pasti a Rojac';
+
+// Esito della mail a Rojac registrato dopo la comunicazione (migration
+// 0080): null se non c'è (comunicazione precedente alla funzione, o scrittura
+// non riuscita) o se la lettura fallisce: la riga è solo informativa.
+// grant-check: authenticated
+async function leggiEsitoMailRojac(supabase: SupabaseClient, data: string): Promise<EsitoMailRojac | null> {
+  const { data: riga } = await supabase
+    .from('invii_mail_giornaliera_rojac')
+    .select('esito')
+    .eq('data', data)
+    .maybeSingle();
+  return esitoMailRojacValido(riga?.esito) ? riga.esito : null;
+}
 
 // Messaggio di blocco con l'elenco dei bambini da correggere (presenza
 // mancante o dati incoerenti, specs/16): ogni bambino la cui card è in
@@ -70,6 +92,7 @@ function BloccoComunicazione({
 // compare solo se tutti i bambini attivi hanno una presenza e nessuno ha
 // dati incoerenti (pasti > presenti, specs/16): altrimenti, al suo posto,
 // i messaggi di blocco con l'elenco dei bambini da correggere.
+// grant-check: authenticated
 export async function BoxComunicazioneRojac({
   supabase,
   data,
@@ -87,14 +110,23 @@ export async function BoxComunicazioneRojac({
 }) {
   let contenuto;
   if (comunicazione) {
+    const esitoMail = await leggiEsitoMailRojac(supabase, data);
     contenuto = (
-      <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-        <span aria-hidden="true" className="text-green-600">
-          ✓
-        </span>{' '}
-        Pasti comunicati a Rojac il {formattaDataOraItaliana(comunicazione.comunicato_at)}:{' '}
-        {comunicazione.numero_pasti} pasti (da {comunicazione.comunicato_da_nome}).
-      </p>
+      <div className="space-y-2">
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <span aria-hidden="true" className="text-green-600">
+            ✓
+          </span>{' '}
+          Pasti comunicati a Rojac il {formattaDataOraItaliana(comunicazione.comunicato_at)}:{' '}
+          {comunicazione.numero_pasti} pasti (da {comunicazione.comunicato_da_nome}).
+          {esitoMail && <> Mail a Rojac: {testoEsitoMailRojac(esitoMail)}.</>}
+        </p>
+        {(esitoMail === 'fallita' || esitoMail === 'non_configurata') && (
+          <Avviso tono="attenzione" role="alert" className="p-3">
+            {esitoMail === 'fallita' ? AVVISO_MAIL_ROJAC_FALLITA : AVVISO_MAIL_ROJAC_NON_CONFIGURATA}
+          </Avviso>
+        )}
+      </div>
     );
   } else if (!puoScrivereData(ruolo, data)) {
     return null;
@@ -142,21 +174,33 @@ export async function BoxComunicazioneRojac({
         </div>
       );
     } else {
-      const numeroPastiOggi = await contaPastiSiOggiTuttoAsilo(supabase, data);
-      contenuto = (
-        <ConfermaAzione
+      // Anteprima della mail: se non si riesce a comporla non si offre la
+      // conferma (stesso criterio dei controlli sopra).
+      let anteprima = null;
+      try {
+        const { user, profilo } = await requireProfilo();
+        anteprima = await caricaAnteprimaMailRojac(supabase, data, nomeComunicante(profilo, user.email));
+      } catch (errore) {
+        console.error('BoxComunicazioneRojac: anteprima non disponibile', errore instanceof Error ? errore.message : '');
+      }
+      contenuto = anteprima ? (
+        <ConfermaPastiRojac
           azione={comunicaPastiRojac}
-          campiNascosti={{ data }}
-          etichetta="Conferma pasti"
-          messaggioConferma={
-            <>
-              Conferma <strong className="text-2xl font-extrabold">{numeroPastiOggi}</strong> pasti a Rojac (
-              {TELEFONO_ROJAC})
-            </>
-          }
-          etichettaConferma="Conferma"
-          tono="neutro"
+          data={data}
+          impronta={anteprima.impronta}
+          telefono={TELEFONO_ROJAC}
+          destinatario={anteprima.destinatario}
+          avviso={avvisoAnteprimaMailRojac(anteprima.previsione)}
+          oggetto={anteprima.oggetto}
+          corpo={anteprima.testo}
+          pastiBambini={anteprima.pastiBambini}
+          pastiInsegnanti={anteprima.pastiInsegnanti}
+          totalePasti={anteprima.totalePasti}
         />
+      ) : (
+        <p className="rounded-lg border border-stone-300 bg-stone-50 p-3 text-sm text-stone-700">
+          Al momento non è possibile preparare la mail a Rojac. Ricarica la pagina.
+        </p>
       );
     }
   }

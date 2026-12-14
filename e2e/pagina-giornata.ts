@@ -286,6 +286,17 @@ export function bottoneConfermaPasti(page: Page): Locator {
   return page.getByRole('button', { name: 'Conferma pasti' });
 }
 
+// Anteprima della mail giornaliera a Rojac (specs/16, #457): la finestra che
+// si apre con "Conferma pasti" e i suoi pulsanti. Premere "Conferma" qui
+// comunica i pasti (irreversibile): i test lo fanno solo su date passate.
+export function finestraConfermaPasti(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Conferma pasti a Rojac' });
+}
+
+export function bottoneConfermaNellaFinestra(finestra: Locator): Locator {
+  return finestra.getByRole('button', { name: 'Conferma', exact: true });
+}
+
 // --- Azioni -----------------------------------------------------------------
 
 // Clicca un pulsante di stato (Presente, Pre-asilo, Sì, ...) per impostarlo e

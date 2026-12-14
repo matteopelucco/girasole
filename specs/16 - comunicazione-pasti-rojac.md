@@ -43,12 +43,39 @@ comunicati e
 tutti i bambini attivi dell'asilo hanno una presenza già segnata per
 oggi
 Quando premo "Conferma pasti"
-Allora si apre un riquadro di conferma con un messaggio breve — il
-numero totale di pasti segnati "sì" oggi in tutte le classi dell'asilo
-(mostrato in evidenza, più grande del resto del testo) e il numero di
-telefono di Rojac (0331 955630); la data non è ripetuta nel riquadro
-perché è già quella selezionata in cima alla pagina
+Allora si apre un'anteprima della mail giornaliera a Rojac, già compilata
+(vedi "Anteprima della mail a Rojac"), che mostra in evidenza il numero
+dei pasti dei bambini e il numero di telefono di Rojac (0331 955630)
 E vedo due pulsanti, "Conferma" e "Annulla"
+
+## Scenario: anteprima della mail a Rojac
+Dato che l'anteprima di "Conferma pasti" è aperta
+Allora vedo il destinatario (l'indirizzo di Rojac), l'oggetto e il corpo
+della mail così come partirebbero, con i segnaposto del modello già
+sostituiti ([61 - email-pasti-rojac.md](61%20-%20email-pasti-rojac.md))
+E il corpo contiene l'elenco dei bambini con pasto "sì" di **tutte** le
+classi dell'asilo, raggruppati per classe; ogni bambino è indicato con
+nome e iniziale del cognome ("Mario R."), con più lettere del cognome
+("Mario Ro.", "Mario Ru." per Rossi e Russo) se nella stessa classe ci sono bambini con lo
+stesso nome e la stessa iniziale; accanto al nome, tra parentesi, la nota
+pasto del giorno ([14 - segna-pasto.md](14%20-%20segna-pasto.md)) se c'è
+E vedo i pasti dei bambini, i pasti delle insegnanti (2 per ogni giorno
+di scuola) e il totale
+E il numero di telefono di Rojac è sempre visibile, anche se la mail non
+può partire
+
+## Scenario: l'anteprima trattiene il focus e si chiude con Esc
+Dato che l'anteprima di "Conferma pasti" è aperta
+Quando premo ripetutamente Tab, oppure premo Esc
+Allora il focus resta sempre dentro l'anteprima (stesso comportamento di
+[61 - email-pasti-rojac.md](61%20-%20email-pasti-rojac.md)); con Esc
+l'anteprima si chiude senza registrare nulla
+E chiudendola (con "Annulla" o con Esc) il focus torna sul pulsante
+"Conferma pasti"
+
+## Scenario: l'elenco dell'anteprima è accessibile
+Dato che l'anteprima di "Conferma pasti" è aperta
+Allora la pagina non ha violazioni di accessibilità gravi (axe-core)
 
 ## Scenario: la comunicazione è bloccata se manca la presenza di qualche bambino
 Dato che sono autenticata come maestra o admin, ho aperto "Presenze e
@@ -90,21 +117,81 @@ E quando i dati sono corretti e ricarico la pagina il messaggio sparisce
 e ricompare il pulsante "Conferma pasti"
 
 ## Scenario: confermare la comunicazione
-Dato che sto guardando il riquadro di conferma comunicazione pasti
+Dato che sto guardando l'anteprima della mail giornaliera a Rojac e i
+dati non sono cambiati dopo l'apertura dell'anteprima
 Quando premo "Conferma"
 Allora viene registrata una comunicazione con data, ora, il numero
 totale di pasti "sì" di oggi ricalcolato in quel momento su tutte le
-classi, e chi ha confermato
-E parte una email a info@asilosartorio.it che riporta l'operazione e il
-numero di pasti confermato
+classi (solo i bambini: le insegnanti non entrano in questo numero), e
+chi ha confermato
+E se la data è oggi e l'indirizzo di Rojac è configurato parte la mail a
+Rojac con esattamente il contenuto dell'anteprima, senza nessuno in copia
+e con risposte (`Reply-To`) all'indirizzo dell'asilo
+(`destinatarioNotifiche()`)
+E parte la notifica all'asilo (a `destinatarioNotifiche()`), composta dal
+suo modello ([61 - email-pasti-rojac.md](61%20-%20email-pasti-rojac.md)),
+con l'esito della mail a Rojac
 E da quel momento vedo, al posto del pulsante "Conferma pasti", un
-messaggio con data, ora e numero dei pasti comunicati
+messaggio con data, ora e numero dei pasti comunicati e l'esito della
+mail a Rojac
+
+## Scenario: se i dati cambiano dopo l'anteprima la conferma non registra nulla
+Dato che l'anteprima è aperta e nel frattempo (un'altra maestra, l'admin)
+cambia qualcosa che compare nella mail: il numero dei pasti, un bambino
+nell'elenco, una nota pasto o il modello
+Quando premo "Conferma"
+Allora il server ricalcola il contenuto della mail e ne confronta
+l'impronta (SHA-256 di data, numero di pasti, elenco con note e modello)
+con quella dell'anteprima: se è diversa non registra nessuna comunicazione
+e non invia nessuna mail
+E vedo il messaggio "I dati sono cambiati: rileggi l'anteprima"
+E ricaricando la pagina e riaprendo l'anteprima vedo il contenuto
+aggiornato e posso confermare
+
+## Scenario: data passata, la mail a Rojac non parte
+Dato che sono autenticato come admin e comunico i pasti di una data
+passata
+Quando premo "Conferma"
+Allora la comunicazione viene registrata ma la mail a Rojac **non** parte
+(Rojac ha già servito quel giorno: non si scrive a posteriori)
+E l'anteprima lo dice chiaramente
+E l'esito registrato è "non prevista per una data passata"
+
+## Scenario: invio fallito, la comunicazione resta registrata
+Dato che l'anteprima è aperta, la data è oggi e il servizio email
+risponde con un errore
+Quando premo "Conferma"
+Allora la comunicazione resta registrata e il blocco dei pasti resta
+attivo
+E nel messaggio "pasti comunicati" vedo un avviso evidente: la mail a
+Rojac non è partita e bisogna comunicare i pasti per telefono a Rojac,
+0331 955630
+E la notifica all'asilo riporta "non inviata (invio fallito)"
+E il testo dell'errore non contiene nomi né note dei bambini
+
+## Scenario: indirizzo di Rojac non configurato
+Dato che l'indirizzo email di Rojac non è configurato
+Quando apro l'anteprima
+Allora l'anteprima mi avvisa che l'indirizzo di Rojac non è configurato e
+che la mail non partirà, con il numero di telefono di Rojac
+E posso comunque confermare: la comunicazione viene registrata e
+l'esito è "indirizzo di Rojac non configurato"
+
+## Scenario: esito della mail a Rojac nel messaggio "pasti comunicati"
+Dato che i pasti sono stati comunicati
+Allora il messaggio "pasti comunicati" riporta l'esito della mail a Rojac:
+inviata, non inviata (invio fallito), non inviata (non prevista per una
+data passata) oppure non inviata (indirizzo di Rojac non configurato)
+E l'esito è registrato in una tabella a parte, in sola aggiunta
+(`invii_mail_giornaliera_rojac`, una riga per comunicazione), che nessuno
+può modificare né cancellare: la comunicazione (`pasti_comunicati`) resta
+immutabile
 
 ## Scenario: annullare prima di confermare
-Dato che sto guardando il riquadro di conferma comunicazione pasti
+Dato che sto guardando l'anteprima di conferma comunicazione pasti
 Quando premo "Annulla"
-Allora il riquadro si chiude, nessuna comunicazione viene registrata e
-il pulsante "Conferma pasti" resta disponibile
+Allora l'anteprima si chiude, nessuna comunicazione viene registrata,
+nessuna mail parte e il pulsante "Conferma pasti" resta disponibile
 
 ## Scenario: dopo la comunicazione i pasti non sono più modificabili per la maestra, in nessuna classe
 Dato che sono autenticata come maestra e i pasti di oggi sono già stati
@@ -331,14 +418,26 @@ sezione "Comunicazione pasti" riguarda solo gli allegati PDF
     (vedi sopra). Nel caso peggiore (l'admin porta un pasto a "sì" dopo
     la comunicazione) un bambino non incluso nel totale resta bloccato
     per maestra/assistente: fail-closed, corregge l'admin.
-- L'email di notifica (a info@asilosartorio.it) è un effetto collaterale
+- La notifica all'asilo (a `destinatarioNotifiche()`, non più un
+  indirizzo fisso) e la mail a Rojac sono effetti collaterali
   best-effort: se l'invio fallisce (es. servizio email non
   configurato/irraggiungibile), la comunicazione resta comunque
   registrata e il blocco resta comunque attivo — non ha senso far
   fallire l'azione principale (il dato che conta per il confronto con
-  la fattura) per un problema del servizio email, secondario. L'errore
-  di invio viene loggato per diagnosticabilità, non mostrato come
-  fallimento dell'azione all'utente.
+  la fattura) per un problema del servizio email, secondario. Per la mail
+  a Rojac il fallimento non è silenzioso: l'esito è registrato e mostrato
+  in modo evidente, con il telefono di Rojac. Nei log e negli errori non
+  compaiono mai nomi o note dei bambini.
+- Mail a Rojac: destinatario `destinatarioRojac()`, nessuna copia,
+  `Reply-To` `destinatarioNotifiche()`; parte **solo** se la data è oggi
+  (Europe/Rome). Dall'oggetto sono tolti gli a capo (`\r`, `\n`):
+  l'oggetto può contenere testo scritto da un admin nel modello, e un a
+  capo in un header permetterebbe di iniettarne altri.
+- Anteprima ed esito: l'elenco dei bambini con pasto "sì" di tutto
+  l'asilo con le note arriva da una funzione Postgres `security definer`
+  di sola lettura (migration 0080), riservata ad admin e maestra (la
+  maestra solo per oggi). Il numero in `pasti_comunicati.numero_pasti`
+  resta solo dei bambini.
 - Il formato del log (`{data}_{ora}: {numero} pasti ({chi})`) è lo
   stesso a schermo e nei PDF via email, per confrontare facilmente le
   due fonti.
