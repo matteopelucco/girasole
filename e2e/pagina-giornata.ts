@@ -110,6 +110,15 @@ export function bottoneSalvaNota(card: Locator): Locator {
   return sezioneNota(card).getByRole('button', { name: 'Salva nota', exact: true });
 }
 
+// Nota pasto (specs/14, issue #455): campo e pulsante nella sezione "Pasto".
+export function campoNotaPasto(card: Locator): Locator {
+  return colonnaPasto(card).getByLabel('Nota pasto (opzionale)');
+}
+
+export function bottoneSalvaNotaPasto(card: Locator): Locator {
+  return colonnaPasto(card).getByRole('button', { name: 'Salva nota pasto', exact: true });
+}
+
 // Pulsante di stato (Presente, Assente, Malattia, Pre-asilo, Post-asilo)
 // della sezione "Presenza" della card.
 export function bottonePresenza(card: Locator, stato: StatoPresenza): Locator {

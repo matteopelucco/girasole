@@ -12,6 +12,7 @@ import {
 import { inviaEmail } from '@/lib/email';
 import { escapeHtml } from '@/lib/htmlEscape';
 import { formattaDataItaliana } from '@/lib/date';
+import { normalizzaNotaPasto } from '@/lib/notaPasto';
 import type { EsitoAzione } from '@/components/FormConEsito';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -33,10 +34,10 @@ async function assicuraNonAssente(supabase: SupabaseClient, bambinoId: string, d
   }
 }
 
-// Il pasto non ha più una nota in schermata (issue #109, specs/14): la
-// colonna `pasti.note` resta nel DB con le note già salvate. Per questo
-// l'upsert non include `note`: sui record esistenti ON CONFLICT
-// aggiorna solo le colonne passate, quindi segnare Sì/No non la azzera.
+// La nota pasto (`pasti.note`, issue #455, specs/14) ha un'azione propria
+// (salvaNotaPasto): l'upsert non include `note`, quindi sui record
+// esistenti ON CONFLICT aggiorna solo le colonne passate e segnare Sì/No
+// non la azzera.
 export async function segnaPasto(bambinoId: string, mangiato: StatoPasto, data: string) {
   const { supabase, user, profilo } = await requireProfilo();
   assicuraAccessoPasti(profilo?.ruolo);
@@ -49,6 +50,33 @@ export async function segnaPasto(bambinoId: string, mangiato: StatoPasto, data: 
     { onConflict: 'bambino_id,data' }
   );
   if (error) throw new Error(`Impossibile salvare il pasto: ${error.message}`);
+
+  revalidatePath(PERCORSO_GIORNATA);
+}
+
+// Salva la nota pasto del giorno (specs/14, issue #455): solo per un
+// pasto già segnato "sì", stessa regola di scrittura del pasto (maestra
+// solo oggi, admin qualunque data; dopo la comunicazione la maestra è
+// bloccata dal trigger pasti_blocca_se_comunicato). Tetto di 500
+// caratteri qui (nessun vincolo nel database).
+export async function salvaNotaPasto(bambinoId: string, data: string, formData: FormData) {
+  const { supabase, profilo } = await requireProfilo();
+  assicuraAccessoPasti(profilo?.ruolo);
+  assicuraScrivibile(profilo?.ruolo, data);
+  await assicuraGiornoApribile(supabase, data);
+
+  const esito = normalizzaNotaPasto(formData.get('nota_pasto') as string | null);
+  if (!esito.ok) throw new Error(esito.messaggio);
+
+  const { data: righe, error } = await supabase
+    .from('pasti')
+    .update({ note: esito.valore })
+    .eq('bambino_id', bambinoId)
+    .eq('data', data)
+    .eq('mangiato', 'si')
+    .select('bambino_id');
+  if (error) throw new Error(`Impossibile salvare la nota pasto: ${error.message}`);
+  if (!righe?.length) throw new Error('Impossibile salvare la nota pasto: il pasto non è segnato "sì".');
 
   revalidatePath(PERCORSO_GIORNATA);
 }

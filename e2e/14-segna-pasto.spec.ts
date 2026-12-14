@@ -14,6 +14,7 @@ import { test, expect, creaBambinoFixture, eliminaBambinoFixture } from './fixtu
 import {
   dataUltimoGiornoApertoPrimaDiOggi,
   dataOggiRoma,
+  clickEAttendiAzione,
   hasCredenziali,
   nessunaViolazioneA11yGrave,
   statoAutenticazione,
@@ -22,8 +23,11 @@ import {
   CLASSE_ATTIVO,
   apriGiornata,
   avvisoSolaLettura,
+  bottoneSalvaNotaPasto,
   bottonePasto,
+  campoNotaPasto,
   bottonePresenza,
+  campoNota,
   cardBambino,
   cardConPulsante,
   colonnaPasto,
@@ -121,6 +125,67 @@ test.describe('14 — Segna pasto', () => {
       await expect(avvisoSolaLettura(page)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Sì' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'No', exact: true })).toHaveCount(0);
+    });
+
+    test('salvare la nota pasto di un bambino con pasto "sì"', async ({ page, bambino }) => {
+      const card = await cardConPulsante(page, bambino, 'Pasto', 'Sì');
+      await segnaStato(page, bottonePasto(card, 'Sì'));
+
+      await campoNotaPasto(card).fill('Pasto in bianco (prova)');
+      await clickEAttendiAzione(page, bottoneSalvaNotaPasto(card));
+
+      await apriGiornata(page, dataOggiRoma());
+      await expect(campoNotaPasto(cardBambino(page, bambino))).toHaveValue('Pasto in bianco (prova)');
+      // La nota della presenza non cambia.
+      await expect(campoNota(cardBambino(page, bambino))).toHaveValue('');
+      await nessunaViolazioneA11yGrave(page);
+    });
+
+    test('la nota pasto è disponibile solo con il pasto "sì"', async ({ page, bambino }) => {
+      const card = await cardConPulsante(page, bambino, 'Pasto', 'No');
+      await expect(campoNotaPasto(card)).toHaveCount(0);
+      await expect(bottoneSalvaNotaPasto(card)).toHaveCount(0);
+
+      await segnaStato(page, bottonePasto(card, 'No'));
+      await expect(campoNotaPasto(card)).toHaveCount(0);
+      await expect(bottoneSalvaNotaPasto(card)).toHaveCount(0);
+
+      await segnaStato(page, bottonePasto(card, 'Sì'));
+      await expect(campoNotaPasto(card)).toBeVisible();
+    });
+
+    test('portando il pasto a "no" la nota pasto resta salvata', async ({ page, bambino }) => {
+      const card = await cardConPulsante(page, bambino, 'Pasto', 'Sì');
+      await segnaStato(page, bottonePasto(card, 'Sì'));
+      await campoNotaPasto(card).fill('Vegetariano (prova)');
+      await clickEAttendiAzione(page, bottoneSalvaNotaPasto(card));
+
+      await segnaStato(page, bottonePasto(card, 'No'));
+      await segnaStato(page, bottonePasto(card, 'Sì'));
+      await expect(campoNotaPasto(card)).toHaveValue('Vegetariano (prova)');
+    });
+
+    test('la nota pasto non può superare 500 caratteri', async ({ page, bambino }) => {
+      const card = await cardConPulsante(page, bambino, 'Pasto', 'Sì');
+      await segnaStato(page, bottonePasto(card, 'Sì'));
+      await expect(campoNotaPasto(card)).toHaveAttribute('maxlength', '500');
+    });
+
+    test('la nota pasto è in sola lettura quando la data non è modificabile', async ({ page, bambino, adminDb }) => {
+      test.skip(adminDb === null, 'richiede E2E_ADMIN_EMAIL/PASSWORD');
+      const data = dataUltimoGiornoApertoPrimaDiOggi();
+      const { data: utente } = await adminDb!.auth.getUser();
+      const { error } = await adminDb!.from('pasti').upsert(
+        { bambino_id: bambino.id, data, mangiato: 'si', note: 'Senza glutine (prova)', inserito_da: utente.user!.id },
+        { onConflict: 'bambino_id,data' }
+      );
+      expect(error).toBeNull();
+
+      await apriGiornata(page, data);
+      const card = cardBambino(page, bambino);
+      await expect(colonnaPasto(card).getByText('Senza glutine (prova)')).toBeVisible();
+      await expect(campoNotaPasto(card)).toHaveCount(0);
+      await expect(bottoneSalvaNotaPasto(card)).toHaveCount(0);
     });
 
     test('un bambino assente non è selezionabile per il pasto', async ({ page, bambino }) => {

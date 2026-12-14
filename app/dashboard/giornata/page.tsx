@@ -84,7 +84,7 @@ export default async function GiornataPage(props: { searchParams: Promise<{ data
     conPasti && idBambini.length
       ? supabase
           .from('pasti')
-          .select('bambino_id, mangiato')
+          .select('bambino_id, mangiato, note')
           .eq('data', data)
           .in('bambino_id', idBambini)
           .returns<RigaPastoDb[]>()
