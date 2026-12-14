@@ -9,9 +9,17 @@ import {
   bambiniConIncoerenzeOggiTuttoAsilo,
   comunicaPastiRojacDb,
 } from '@/lib/pastiRojac';
-import { inviaEmail } from '@/lib/email';
-import { escapeHtml } from '@/lib/htmlEscape';
-import { formattaDataItaliana } from '@/lib/date';
+import { destinatarioNotifiche, destinatarioRojac, inviaEmail } from '@/lib/email';
+import { formattaDataItaliana, oggi } from '@/lib/date';
+import { componiNotificaAsilo, type EsitoMailRojac } from '@/lib/emailPastiRojac';
+import { caricaAnteprimaMailRojac } from '@/lib/mailGiornalieraRojacDati';
+import {
+  esitoDopoInvioMail,
+  MESSAGGIO_DATI_CAMBIATI,
+  nomeComunicante,
+  oggettoSenzaAcapo,
+  previsioneMailRojac,
+} from '@/lib/mailGiornalieraRojac';
 import { normalizzaNotaPasto } from '@/lib/notaPasto';
 import type { EsitoAzione } from '@/components/FormConEsito';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -81,6 +89,51 @@ export async function salvaNotaPasto(bambinoId: string, data: string, formData: 
   revalidatePath(PERCORSO_GIORNATA);
 }
 
+// Modello della notifica all'asilo quando la riga non si legge (non
+// dovrebbe succedere: la migration 0079 la inserisce): lo stesso testo di
+// default, così la notifica parte comunque.
+const MODELLO_NOTIFICA_DI_RIPIEGO = {
+  oggetto: 'Pasti comunicati a Rojac — {{data}}',
+  corpo: '{{comunicato_da}} ha comunicato a Rojac {{numero_pasti}} pasti per il {{data}}.\n\nMail a Rojac: {{esito_mail_rojac}}',
+};
+
+// Esito dell'invio a Rojac: scritto DOPO l'invio nel registro in sola
+// aggiunta (migration 0080), perché `pasti_comunicati` è immutabile.
+// Best-effort: se la scrittura fallisce la comunicazione resta valida.
+// grant-check: authenticated
+async function registraEsitoMailRojac(
+  supabase: SupabaseClient,
+  data: string,
+  esito: EsitoMailRojac,
+  utenteId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('invii_mail_giornaliera_rojac')
+    .insert({ data, esito, registrato_da: utenteId });
+  if (error) console.error('comunicaPastiRojac: registrazione esito mail non riuscita', error.code);
+}
+
+// Notifica all'asilo con il suo modello e l'esito della mail a Rojac.
+// Best-effort. Niente nomi o note dei bambini: solo chi comunica e i numeri.
+async function inviaNotificaAsilo(
+  supabase: SupabaseClient,
+  dati: { data: string; numeroPasti: number; comunicatoDa: string; esito: EsitoMailRojac }
+): Promise<void> {
+  try {
+    const { data: modelli } = await supabase.rpc('modello_email_rojac_notifica');
+    const modello = (modelli as { oggetto: string; corpo: string }[] | null)?.[0] ?? MODELLO_NOTIFICA_DI_RIPIEGO;
+    const mail = componiNotificaAsilo(modello, {
+      data: formattaDataItaliana(dati.data),
+      numeroPasti: dati.numeroPasti,
+      comunicatoDa: dati.comunicatoDa,
+      esito: dati.esito,
+    });
+    await inviaEmail({ a: destinatarioNotifiche(), oggetto: oggettoSenzaAcapo(mail.oggetto), html: mail.html });
+  } catch (erroreEmail) {
+    console.error('comunicaPastiRojac: invio email di notifica fallito', erroreEmail);
+  }
+}
+
 // Comunica a Rojac il totale dei pasti dell'INTERO asilo per una data
 // (specs/16 - comunicazione-pasti-rojac.md — corretto in corso d'opera:
 // non è un'azione per singola classe, è un'unica comunicazione al
@@ -98,14 +151,22 @@ export async function salvaNotaPasto(bambinoId: string, data: string, formData: 
 // pasti_comunicati non è più concesso ad authenticated). I controlli
 // qui sotto servono solo a dare messaggi chiari prima dell'RPC, che li
 // ripete come difesa reale.
+// Alla conferma il server ricalcola la mail giornaliera a Rojac (elenco,
+// modello, numero) e ne confronta l'impronta con quella dell'anteprima che
+// la persona ha visto (campo `impronta`): se diversa non registra nulla
+// (specs/16). Registrata la comunicazione, la mail parte SOLO se la data è
+// oggi e Rojac è configurato; l'esito (inviata / fallita / data passata /
+// non configurato) si registra dopo l'invio e finisce nella notifica
+// all'asilo. Un invio fallito non annulla la comunicazione.
 // Segue la firma di useFormState (FormConEsito/ConfermaAzione), a
 // differenza di segnaPasto sopra che non ha bisogno del
 // feedback avviato/riuscito/fallita di specs/05.
 export async function comunicaPastiRojac(_stato: EsitoAzione, formData: FormData): Promise<EsitoAzione> {
-  const { supabase, profilo } = await requireProfilo();
+  const { supabase, user, profilo } = await requireProfilo();
   assicuraAccessoPasti(profilo?.ruolo);
 
   const data = formData.get('data') as string;
+  const improntaAnteprima = formData.get('impronta');
   if (!data) return { ok: false, messaggio: 'Dati non validi.' };
 
   if (!puoScrivereData(profilo?.ruolo, data)) {
@@ -133,6 +194,20 @@ export async function comunicaPastiRojac(_stato: EsitoAzione, formData: FormData
     };
   }
 
+  // Anteprima ricalcolata ora e confrontata con quella vista dalla persona:
+  // se qualcosa che compare nella mail è cambiato, non si registra nulla.
+  const comunicatoDa = nomeComunicante(profilo, user.email);
+  let mail;
+  try {
+    mail = await caricaAnteprimaMailRojac(supabase, data, comunicatoDa);
+  } catch (errore) {
+    console.error('comunicaPastiRojac: anteprima non calcolabile', errore instanceof Error ? errore.message : '');
+    return { ok: false, messaggio: 'Impossibile preparare la mail a Rojac. Ricarica la pagina e riprova.' };
+  }
+  if (typeof improntaAnteprima !== 'string' || improntaAnteprima !== mail.impronta) {
+    return { ok: false, messaggio: MESSAGGIO_DATI_CAMBIATI };
+  }
+
   // Totale e nome di chi comunica li decide il database (RPC
   // comunica_pasti_rojac, migration 0057): non vengono passati dall'app.
   const { esito, errore } = await comunicaPastiRojacDb(supabase, data);
@@ -144,19 +219,33 @@ export async function comunicaPastiRojac(_stato: EsitoAzione, formData: FormData
   }
   const { numero: numeroPasti, nome: comunicatoDaNome } = esito;
 
-  // Best-effort (specs/16, "l'email di notifica è un effetto
-  // collaterale"): un problema del servizio email non deve invalidare
-  // la comunicazione già registrata, che è il dato che conta per il
-  // confronto con la fattura Rojac.
-  try {
-    await inviaEmail({
-      a: 'info@asilosartorio.it',
-      oggetto: `Pasti comunicati a Rojac — ${formattaDataItaliana(data)}`,
-      html: `<p>${escapeHtml(comunicatoDaNome)} ha comunicato a Rojac <strong>${numeroPasti}</strong> pasti per il ${formattaDataItaliana(data)}.</p>`,
-    });
-  } catch (erroreEmail) {
-    console.error('comunicaPastiRojac: invio email di notifica fallito', erroreEmail);
+  // Mail a Rojac (specs/16): solo se la data è oggi e l'indirizzo c'è. A:
+  // Rojac, nessuno in copia, risposte all'asilo. Il contenuto è quello
+  // dell'anteprima (stessa impronta). Un errore non annulla la
+  // comunicazione e non porta con sé nomi o note nei log.
+  const destinatario = destinatarioRojac();
+  const previsione = previsioneMailRojac(data, oggi(), destinatario);
+  let inviata = false;
+  if (previsione === 'si_invia' && destinatario) {
+    try {
+      await inviaEmail({
+        a: destinatario,
+        rispondiA: destinatarioNotifiche(),
+        oggetto: mail.oggetto,
+        html: mail.html,
+      });
+      inviata = true;
+    } catch (erroreInvio) {
+      // Solo il codice di stato: il testo dell'errore potrebbe citare il
+      // contenuto della mail (nomi e note dei bambini).
+      const stato = erroreInvio instanceof Error ? /\((\d{3})\)/.exec(erroreInvio.message)?.[1] : undefined;
+      console.error(`comunicaPastiRojac: invio della mail a Rojac fallito${stato ? ` (${stato})` : ''}`);
+    }
   }
+  const esitoMail = esitoDopoInvioMail(previsione, inviata);
+  await registraEsitoMailRojac(supabase, data, esitoMail, user.id);
+
+  await inviaNotificaAsilo(supabase, { data, numeroPasti, comunicatoDa: comunicatoDaNome, esito: esitoMail });
 
   revalidatePath(PERCORSO_GIORNATA);
   return { ok: true };
