@@ -47,6 +47,35 @@ Allora lo stato pasto di oggi per quel bambino diventa "sì"
 Quando premo "No" nella sezione "Pasto" di un bambino
 Allora lo stato pasto di oggi per quel bambino diventa "no"
 
+## Scenario: salvare la nota pasto di un bambino con pasto "sì"
+Dato che un bambino ha il pasto "sì" per una data che posso modificare
+Quando scrivo un testo nel campo "Nota pasto (opzionale)" della sezione
+"Pasto" della sua card (es. "Pasto in bianco") e premo "Salva nota pasto"
+Allora la nota pasto è salvata e, ricaricando la schermata, il campo la
+mostra
+E la nota della presenza (sezione "Nota") non cambia
+
+## Scenario: la nota pasto è disponibile solo con il pasto "sì"
+Dato che un bambino non ha il pasto segnato oppure ha il pasto "no"
+Quando guardo la sezione "Pasto" della sua card
+Allora non vedo il campo "Nota pasto (opzionale)" né "Salva nota pasto"
+
+## Scenario: portando il pasto a "no" la nota pasto resta salvata
+Dato che un bambino ha il pasto "sì" con una nota pasto salvata
+Quando premo "No" e poi di nuovo "Sì"
+Allora la nota pasto è ancora quella salvata
+
+## Scenario: la nota pasto non può superare 500 caratteri
+Quando provo a salvare una nota pasto più lunga di 500 caratteri
+Allora il campo non accetta più di 500 caratteri e la Server Action
+rifiuta comunque un testo più lungo, senza salvarlo
+
+## Scenario: la nota pasto in sola lettura
+Dato che la data non è modificabile per me (maestra su data diversa da
+oggi) oppure i pasti sono già stati comunicati a Rojac (maestra)
+Quando guardo la sezione "Pasto" di un bambino con pasto "sì" e nota
+Allora vedo il testo della nota, senza campo né "Salva nota pasto"
+
 ## Scenario: un bambino assente non è selezionabile per il pasto
 Dato che un bambino è segnato "assente" per la data in questione
 Quando apro "Presenze e pasti" per quella data
@@ -87,12 +116,20 @@ sempre senza alcun dato pasto
   dei dati storici già segnati "parziale".)
 - Un solo record di pasto per bambino per giorno (upsert su
   `bambino_id, data`).
-- Il pasto non ha più un campo nota in schermata (issue
-  [#109](https://github.com/matteopelucco/girasole/issues/109)): l'unica
-  nota della card è quella della presenza
-  ([13 - segna-presenza.md](13%20-%20segna-presenza.md)). La colonna
-  `pasti.note` resta nel database con le note già salvate: segnare Sì/No
-  non la tocca (non la azzera), la schermata non la mostra più.
+- Nota pasto (issue [#455](https://github.com/matteopelucco/girasole/issues/455)):
+  la colonna `pasti.note` è la nota pasto del giorno (es. pasto in
+  bianco, vegetariano), distinta dalla nota della presenza
+  ([13 - segna-presenza.md](13%20-%20segna-presenza.md)), che resta
+  interna. Il campo "Nota pasto (opzionale)" con "Salva nota pasto" è
+  nella sezione "Pasto" ed è disponibile solo con pasto "sì". Segnare
+  Sì/No non tocca la nota: portando il pasto a "no" la nota resta
+  salvata (nessun azzeramento). Massimo 500 caratteri, imposto nel campo
+  e nella Server Action (nessun vincolo nel database). Le vecchie note
+  già presenti in `pasti.note` restano com'erano. Stessa regola di
+  scrittura del pasto: maestra solo oggi, admin qualunque data; dopo la
+  comunicazione dei pasti (specs/16) è in sola lettura per la maestra
+  (trigger `pasti_blocca_se_comunicato`), l'admin può sempre. L'assistente
+  non la vede né la scrive.
 - Un bambino con presenza "assente" oppure "malattia" per la data in
   questione non può avere un pasto segnato per quella data: vincolo
   imposto anche a livello di database (trigger, vedi

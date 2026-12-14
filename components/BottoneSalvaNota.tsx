@@ -10,7 +10,9 @@ import { IconaSalva } from '@/components/icone';
 // (colonna non nulla), quindi non si può salvare una nota "orfana".
 export function BottoneSalvaNota({
   formAction,
+  etichetta = 'Salva nota',
 }: {
+  etichetta?: string;
   formAction: ((formData: FormData) => void | Promise<void>) | null;
 }) {
   if (!formAction) {
@@ -22,7 +24,7 @@ export function BottoneSalvaNota({
         className="inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full border border-border bg-stone-50 px-4 py-2 text-sm font-medium text-stone-400"
       >
         <IconaSalva />
-        Salva nota
+        {etichetta}
       </button>
     );
   }
@@ -34,7 +36,7 @@ export function BottoneSalvaNota({
       className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-sky-700 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sky-800"
     >
       <IconaSalva />
-      Salva nota
+      {etichetta}
     </PulsanteInvio>
   );
 }
