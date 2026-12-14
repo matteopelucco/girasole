@@ -72,21 +72,18 @@ export function ConfermaPastiRojac({
               {avviso}
             </Avviso>
           )}
+          <ul aria-label="Totali dei pasti" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <li>
+              Pasti bambini: <span className="font-medium">{pastiBambini}</span>
+            </li>
+            <li>
+              Pasti insegnanti: <span className="font-medium">{pastiInsegnanti}</span>
+            </li>
+            <li>
+              Totale pasti: <span className="font-semibold">{totalePasti}</span>
+            </li>
+          </ul>
           <dl className="mt-3 space-y-3 text-sm">
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <div className="flex gap-1">
-                <dt>Pasti bambini:</dt>
-                <dd className="font-medium">{pastiBambini}</dd>
-              </div>
-              <div className="flex gap-1">
-                <dt>Pasti insegnanti:</dt>
-                <dd className="font-medium">{pastiInsegnanti}</dd>
-              </div>
-              <div className="flex gap-1">
-                <dt>Totale pasti:</dt>
-                <dd className="font-semibold">{totalePasti}</dd>
-              </div>
-            </div>
             <div>
               <dt className="text-xs font-medium uppercase text-stone-500">A</dt>
               <dd className="wrap-anywhere">{destinatario ?? 'indirizzo di Rojac non configurato'}</dd>

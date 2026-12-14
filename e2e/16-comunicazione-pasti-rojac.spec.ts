@@ -403,9 +403,12 @@ test.describe('16 — Comunicazione pasti a Rojac', () => {
       const finestra = await apriAnteprima(page, adminDb!, bambino, DATA_ANTEPRIMA, nota);
 
       await expect(finestra.getByText(TELEFONO_ROJAC, { exact: false }).first()).toBeVisible();
-      await expect(finestra.getByText('Pasti bambini:')).toBeVisible();
-      await expect(finestra.getByText('Pasti insegnanti:')).toBeVisible();
-      await expect(finestra.getByText('Totale pasti:')).toBeVisible();
+      // I totali stanno in un elenco proprio (il corpo della mail, dal modello,
+      // può ripeterli: per questo il selettore è ristretto all'elenco).
+      const totali = finestra.getByRole('list', { name: 'Totali dei pasti' });
+      await expect(totali).toContainText('Pasti bambini:');
+      await expect(totali).toContainText('Pasti insegnanti:');
+      await expect(totali).toContainText('Totale pasti:');
       await expect(finestra.getByText('Oggetto', { exact: true })).toBeVisible();
 
       // Destinatario: l'indirizzo di Rojac (fittizio in CI) oppure l'avviso.
