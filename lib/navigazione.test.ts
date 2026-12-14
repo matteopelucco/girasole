@@ -86,6 +86,7 @@ describe('vociMenu', () => {
       '/admin/reset-giornata',
       '/admin/parametri-funzionamento',
       '/admin/cron-job',
+      '/admin/rojac/template',
       '/admin/maestre',
     ]);
   });
@@ -137,15 +138,16 @@ describe('vociMenu', () => {
 
   it('mette "Impostazioni" in fondo con le sottosezioni rientrate sotto, nello stesso ordine dei riquadri, solo per l\'admin', () => {
     const voci = vociMenu('admin');
-    expect(voci.slice(-5).map((v) => v.etichetta)).toEqual([
+    expect(voci.slice(-6).map((v) => v.etichetta)).toEqual([
       'Impostazioni',
       'Reset giornata',
       'Parametri di funzionamento',
       'Azioni',
+      'Modelli email Rojac',
       'Utenti',
     ]);
     // Le voci rientrate vengono dallo stesso elenco dei riquadri della pagina.
-    expect(voci.slice(-4).map((v) => !eGruppo(v) && v.href)).toEqual(
+    expect(voci.slice(-5).map((v) => !eGruppo(v) && v.href)).toEqual(
       SOTTOSEZIONI_IMPOSTAZIONI.map((s) => s.href)
     );
     for (const rientrata of voci.slice(-4)) {

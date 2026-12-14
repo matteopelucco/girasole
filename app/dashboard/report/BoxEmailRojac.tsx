@@ -64,7 +64,7 @@ export async function BoxEmailRojac({ supabase, mese }: { supabase: SupabaseClie
           </p>
         )}
         <Link href="/admin/rojac/template" className="text-sm text-emerald-900 underline hover:text-emerald-950">
-          Modello email Rojac
+          Modelli email Rojac
         </Link>
       </div>
     </section>

@@ -25,7 +25,7 @@ test.describe('57 — Reset giornata', () => {
 
   // I tre test seguenti non dipendono dal calendario né scrivono dati:
   // controllano solo menu e pagina indice (nessun reset eseguito).
-  test('"Impostazioni" è in fondo al menu con "Reset giornata", "Parametri di funzionamento", "Azioni" e "Utenti" rientrate sotto', async ({
+  test('"Impostazioni" è in fondo al menu con "Reset giornata", "Parametri di funzionamento", "Azioni", "Modelli email Rojac" e "Utenti" rientrate sotto', async ({
     page,
   }) => {
     await page.goto('/admin');
@@ -35,13 +35,14 @@ test.describe('57 — Reset giornata', () => {
     const reset = menu.getByRole('link', { name: 'Reset giornata', exact: true });
     const utenti = menu.getByRole('link', { name: 'Utenti', exact: true });
 
-    // Ultime cinque voci: "Impostazioni", "Reset giornata", "Parametri di funzionamento"
-    // (specs/62), "Azioni" (specs/63) e "Utenti".
-    await expect(voci.nth(-5)).toHaveText(/Impostazioni/);
-    await expect(voci.nth(-5)).toHaveAttribute('href', '/admin/impostazioni-avanzate');
-    await expect(voci.nth(-4)).toHaveAttribute('href', '/admin/reset-giornata');
-    await expect(voci.nth(-3)).toHaveAttribute('href', '/admin/parametri-funzionamento');
-    await expect(voci.nth(-2)).toHaveAttribute('href', '/admin/cron-job');
+    // Ultime sei voci: "Impostazioni", "Reset giornata", "Parametri di funzionamento"
+    // (specs/62), "Azioni" (specs/63), "Modelli email Rojac" (specs/61) e "Utenti".
+    await expect(voci.nth(-6)).toHaveText(/Impostazioni/);
+    await expect(voci.nth(-6)).toHaveAttribute('href', '/admin/impostazioni-avanzate');
+    await expect(voci.nth(-5)).toHaveAttribute('href', '/admin/reset-giornata');
+    await expect(voci.nth(-4)).toHaveAttribute('href', '/admin/parametri-funzionamento');
+    await expect(voci.nth(-3)).toHaveAttribute('href', '/admin/cron-job');
+    await expect(voci.nth(-2)).toHaveAttribute('href', '/admin/rojac/template');
     await expect(voci.last()).toHaveText(/Utenti/);
     await expect(voci.last()).toHaveAttribute('href', '/admin/maestre');
     await expect(menu.getByRole('link', { name: 'Impostazioni avanzate' })).toHaveCount(0);
@@ -66,7 +67,7 @@ test.describe('57 — Reset giornata', () => {
     );
   });
 
-  test('la pagina Impostazioni mostra i quattro riquadri delle sottosezioni e "Reset giornata" porta alla pagina di reset', async ({
+  test('la pagina Impostazioni mostra i cinque riquadri delle sottosezioni e "Reset giornata" porta alla pagina di reset', async ({
     page,
   }) => {
     await page.goto('/admin/impostazioni-avanzate');
@@ -75,11 +76,12 @@ test.describe('57 — Reset giornata', () => {
 
     // Riquadri nello stesso ordine delle voci rientrate del menu, ciascuno con descrizione.
     const riquadri = page.getByRole('main').getByRole('link');
-    await expect(riquadri).toHaveCount(4);
+    await expect(riquadri).toHaveCount(5);
     const attesi = [
       ['Reset giornata', '/admin/reset-giornata', 'presenze e i pasti'],
       ['Parametri di funzionamento', '/admin/parametri-funzionamento', 'ambiente'],
       ['Azioni', '/admin/cron-job', 'job pianificati'],
+      ['Modelli email Rojac', '/admin/rojac/template', 'mail'],
       ['Utenti', '/admin/maestre', 'ruoli'],
     ] as const;
     for (const [i, [titolo, href, testo]] of attesi.entries()) {

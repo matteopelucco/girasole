@@ -16,16 +16,17 @@ Dato che sono autenticato come admin
 Quando guardo la sidebar di navigazione
 Allora in fondo al menu vedo la voce "Impostazioni" (`/admin/impostazioni-avanzate`)
 E sotto, rientrate, nell'ordine: "Reset giornata" (`/admin/reset-giornata`),
-"Parametri di funzionamento" (specs/62), "Azioni" (specs/63) e poi
-"Utenti" (`/admin/maestre`), che è l'ultima
+"Parametri di funzionamento" (specs/62), "Azioni" (specs/63), "Modelli
+email Rojac" (specs/61) e poi "Utenti" (`/admin/maestre`), che è l'ultima
 E "Utenti" non compare più tra le voci di primo livello, dopo il gruppo "Calendario"
 E sulla pagina del reset la voce "Reset giornata" risulta evidenziata
 
 ## Scenario: la pagina Impostazioni è l'indice di tutte le sottosezioni
 Dato che sono autenticato come admin
 Quando apro "Impostazioni" dal menu (`/admin/impostazioni-avanzate`)
-Allora vedo quattro riquadri, nello stesso ordine delle voci rientrate del
-menu: "Reset giornata", "Parametri di funzionamento", "Azioni" e "Utenti",
+Allora vedo cinque riquadri, nello stesso ordine delle voci rientrate del
+menu: "Reset giornata", "Parametri di funzionamento", "Azioni", "Modelli
+email Rojac" e "Utenti",
 ciascuno con titolo e breve descrizione
 E la pagina non ha violazioni di accessibilità gravi
 E premendo "Reset giornata" arrivo alla pagina `/admin/reset-giornata`

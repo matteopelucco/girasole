@@ -15,6 +15,15 @@ import { test, expect } from '@playwright/test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { accediComeAdminDb } from './fixture-bambino';
 import {
+  PAGINA_MODELLI_ROJAC,
+  SEGNAPOSTI_ATTESI,
+  conModelloModificato,
+  leggiModello,
+  salvaModello,
+  sezioneModello,
+  type ModelloRojac,
+} from './pagina-modelli-rojac';
+import {
   chiudiPopupErrore,
   credenziali,
   emailDisponibile,
@@ -84,7 +93,7 @@ test.describe('61 — Mail mensile dei pasti a Rojac', () => {
       await expect(box.locator('div', { hasText: /^Pasti bambini:\s*0$/ })).toBeVisible();
       await expect(box.getByText('23 giorni di scuola × 2')).toBeVisible();
       await expect(box.locator('div', { hasText: /^Totale pasti:\s*46$/ })).toBeVisible();
-      await expect(box.getByRole('link', { name: 'Modello email Rojac' })).toBeVisible();
+      await expect(box.getByRole('link', { name: 'Modelli email Rojac' })).toBeVisible();
       await nessunaViolazioneA11yGrave(page);
     });
 
@@ -279,41 +288,124 @@ test.describe('61 — Mail mensile dei pasti a Rojac', () => {
       await expect(page.getByText('Riepilogo inviato a Rojac')).toBeVisible({ timeout: 20_000 });
     });
 
-    // Ultimo: modifica la riga unica del modello e la ripristina.
-    test('modificare il modello: viene salvato, mostra l\'ultimo salvataggio ed è usato dall\'anteprima', async ({
+    test('la pagina mostra tre modelli, ciascuno con i propri segnaposto e "Salva modello"', async ({ page }) => {
+      await page.goto(PAGINA_MODELLI_ROJAC);
+      await expect(page.getByRole('heading', { name: 'Modelli email Rojac', level: 1 })).toBeVisible();
+      for (const modello of ['mensile', 'giornaliero', 'notifica'] as ModelloRojac[]) {
+        const sezione = sezioneModello(page, modello);
+        await expect(sezione).toBeVisible();
+        await expect(sezione.getByLabel('Oggetto')).toBeVisible();
+        await expect(sezione.getByLabel('Corpo')).toBeVisible();
+        await expect(sezione.getByRole('button', { name: 'Salva modello' })).toBeVisible();
+        // Il segnaposto compare anche dentro la textarea: si guarda solo
+        // l'elenco dei segnaposto disponibili (il paragrafo mono).
+        const elenco = sezione.locator('p.font-mono');
+        for (const segnaposto of SEGNAPOSTI_ATTESI[modello]) {
+          await expect(elenco).toContainText(segnaposto);
+        }
+      }
+      await nessunaViolazioneA11yGrave(page);
+    });
+
+    test('la pagina si raggiunge da Impostazioni e dal riquadro del report', async ({ page }) => {
+      await page.goto('/admin/impostazioni-avanzate');
+      await page.getByRole('main').getByRole('link', { name: /Modelli email Rojac/ }).click();
+      await page.waitForURL(PAGINA_MODELLI_ROJAC);
+      await expect(page.getByRole('heading', { name: 'Modelli email Rojac', level: 1 })).toBeVisible();
+
+      await page.goto(MESE_NOTO);
+      await riquadro(page).getByRole('link', { name: 'Modelli email Rojac' }).click();
+      await page.waitForURL(PAGINA_MODELLI_ROJAC);
+    });
+
+    test('i modelli nuovi hanno un testo di default', async ({ page }) => {
+      await page.goto(PAGINA_MODELLI_ROJAC);
+      const giornaliero = await leggiModello(page, 'giornaliero');
+      expect(giornaliero.oggetto).not.toBe('');
+      expect(giornaliero.corpo).toContain('{{elenco_bambini}}');
+      const notifica = await leggiModello(page, 'notifica');
+      expect(notifica.oggetto).not.toBe('');
+      expect(notifica.corpo).toContain('{{esito_mail_rojac}}');
+    });
+
+    test('salvare un modello con oggetto o corpo vuoto mostra un errore e non cambia nulla', async ({ page }) => {
+      await page.goto(PAGINA_MODELLI_ROJAC);
+      const prima = await leggiModello(page, 'notifica');
+      // Solo spazi: passa il controllo del browser, lo ferma il server.
+      await salvaModello(page, 'notifica', { oggetto: '   ', corpo: prima.corpo });
+      await expect(page.getByText("Compila sia l'oggetto che il corpo del modello.")).toBeVisible({
+        timeout: 20_000,
+      });
+      await page.goto(PAGINA_MODELLI_ROJAC);
+      expect(await leggiModello(page, 'notifica')).toEqual(prima);
+    });
+
+    // Gli ultimi tre test modificano le righe uniche dei modelli e le
+    // ripristinano (conModelloModificato).
+    test("modificare il modello della mail giornaliera: viene salvato, gli altri restano invariati", async ({
       page,
     }) => {
-      await page.goto('/admin/rojac/template');
-      await expect(page.getByRole('heading', { name: 'Modello email Rojac' })).toBeVisible();
-      // Il segnaposto compare anche dentro la textarea del corpo: si guarda
-      // solo l'elenco dei segnaposto disponibili (il paragrafo mono).
-      await expect(page.locator('p.font-mono', { hasText: '{{pasti_insegnanti}}' })).toBeVisible();
-      await nessunaViolazioneA11yGrave(page);
+      await page.goto(PAGINA_MODELLI_ROJAC);
+      const mensile = await leggiModello(page, 'mensile');
+      const notifica = await leggiModello(page, 'notifica');
+      const marcatore = `E2E giornaliero ${Date.now()}`;
+      await conModelloModificato(
+        page,
+        'giornaliero',
+        { oggetto: `${marcatore} {{data}}`, corpo: 'Totale E2E: {{totale_pasti}}' },
+        async () => {
+          await page.reload();
+          expect(await leggiModello(page, 'giornaliero')).toEqual({
+            oggetto: `${marcatore} {{data}}`,
+            corpo: 'Totale E2E: {{totale_pasti}}',
+          });
+          expect(await leggiModello(page, 'mensile')).toEqual(mensile);
+          expect(await leggiModello(page, 'notifica')).toEqual(notifica);
+        }
+      );
+    });
 
-      const oggettoOriginale = await page.getByLabel('Oggetto').inputValue();
-      const corpoOriginale = await page.getByLabel('Corpo').inputValue();
+    test("modificare il modello della notifica all'asilo: viene salvato, gli altri restano invariati", async ({
+      page,
+    }) => {
+      await page.goto(PAGINA_MODELLI_ROJAC);
+      const mensile = await leggiModello(page, 'mensile');
+      const giornaliero = await leggiModello(page, 'giornaliero');
+      const marcatore = `E2E notifica ${Date.now()}`;
+      await conModelloModificato(
+        page,
+        'notifica',
+        { oggetto: `${marcatore} {{data}}`, corpo: '{{numero_pasti}} pasti: {{esito_mail_rojac}}' },
+        async () => {
+          await page.reload();
+          expect(await leggiModello(page, 'notifica')).toEqual({
+            oggetto: `${marcatore} {{data}}`,
+            corpo: '{{numero_pasti}} pasti: {{esito_mail_rojac}}',
+          });
+          expect(await leggiModello(page, 'mensile')).toEqual(mensile);
+          expect(await leggiModello(page, 'giornaliero')).toEqual(giornaliero);
+        }
+      );
+    });
+
+    // Ultimo: modifica la riga unica del modello mensile e la ripristina.
+    test('modificare il modello mensile: viene salvato, mostra l\'ultimo salvataggio ed è usato dall\'anteprima', async ({
+      page,
+    }) => {
       const marcatore = `E2E Rojac ${Date.now()}`;
-
-      try {
-        await page.getByLabel('Oggetto').fill(`${marcatore} {{mese}}`);
-        await page.getByLabel('Corpo').fill('Totale E2E: {{totale_pasti}}');
-        await page.getByRole('button', { name: 'Salva modello' }).click();
-        await expect(page.getByText(/Ultimo salvataggio:/)).toBeVisible({ timeout: 20_000 });
-
-        if (ROJAC) {
+      await conModelloModificato(
+        page,
+        'mensile',
+        { oggetto: `${marcatore} {{mese}}`, corpo: 'Totale E2E: {{totale_pasti}}' },
+        async () => {
+          if (!ROJAC) return;
           await page.goto(MESE_NOTO);
           await riquadro(page).getByRole('button', { name: 'Invia a Rojac' }).click();
           const popup = page.getByRole('dialog', { name: 'Anteprima mail a Rojac' });
           await expect(popup).toContainText(`${marcatore} gennaio 2020`);
           await expect(popup).toContainText('Totale E2E: 46');
         }
-      } finally {
-        await page.goto('/admin/rojac/template');
-        await page.getByLabel('Oggetto').fill(oggettoOriginale);
-        await page.getByLabel('Corpo').fill(corpoOriginale);
-        await page.getByRole('button', { name: 'Salva modello' }).click();
-        await expect(page.getByLabel('Oggetto')).toHaveValue(oggettoOriginale);
-      }
+      );
     });
   });
 
@@ -364,6 +456,46 @@ test.describe('61 — Mail mensile dei pasti a Rojac', () => {
       const { data: utente } = await db!.auth.getUser();
       const scrittura = await db!.from('invii_rojac').insert({ mese: '2019-03', inviato_da: utente.user!.id });
       expect(scrittura.error).not.toBeNull();
+    });
+  }
+
+  // Scenario "i modelli sono leggibili e scrivibili solo dall'admin": il
+  // database stesso rifiuta lettura e scrittura agli altri ruoli (RLS). Le
+  // regole complete sono nel test pgTAP
+  // supabase/tests/database/impostazioni_email_rojac_giornaliera_notifica.test.sql.
+  for (const ruolo of ['maestra', 'assistente', 'genitore'] as const) {
+    test(`${ruolo}: i modelli giornaliero e notifica non si leggono né si scrivono`, async () => {
+      test.skip(!hasCredenziali(ruolo), `richiede E2E_${ruolo.toUpperCase()}_EMAIL/PASSWORD`);
+      const db = await accediComeDb(ruolo);
+      test.skip(!db, 'richiedono le variabili Supabase');
+      for (const tabella of ['impostazioni_email_rojac_giornaliera', 'impostazioni_email_rojac_notifica']) {
+        const lettura = await db!.from(tabella).select('oggetto');
+        expect(lettura.data ?? []).toEqual([]);
+        const scrittura = await db!.from(tabella).update({ oggetto: 'manomesso' }).eq('id', true).select('id');
+        expect(scrittura.data ?? []).toEqual([]);
+      }
+    });
+  }
+
+  // Scenario "la maestra legge solo il modello giornaliero tramite funzione".
+  test('maestra: legge solo oggetto e corpo del modello giornaliero tramite la funzione', async () => {
+    test.skip(!hasCredenziali('maestra'), 'richiede E2E_MAESTRA_EMAIL/PASSWORD');
+    const db = await accediComeDb('maestra');
+    test.skip(!db, 'richiedono le variabili Supabase');
+    const { data, error } = await db!.rpc('modello_email_rojac_giornaliero');
+    expect(error).toBeNull();
+    expect(data).toHaveLength(1);
+    expect(Object.keys(data![0]).sort()).toEqual(['corpo', 'oggetto']);
+  });
+
+  for (const ruolo of ['assistente', 'genitore'] as const) {
+    test(`${ruolo}: la funzione del modello giornaliero la respinge con un errore`, async () => {
+      test.skip(!hasCredenziali(ruolo), `richiede E2E_${ruolo.toUpperCase()}_EMAIL/PASSWORD`);
+      const db = await accediComeDb(ruolo);
+      test.skip(!db, 'richiedono le variabili Supabase');
+      const { data, error } = await db!.rpc('modello_email_rojac_giornaliero');
+      expect(error?.code).toBe('42501');
+      expect(data).toBeNull();
     });
   }
 });
