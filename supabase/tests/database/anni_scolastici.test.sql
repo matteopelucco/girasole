@@ -352,8 +352,11 @@ select is(
 -- Admin: elimina solo l'anno in preparazione.
 delete from public.sezioni where id in
   ('b0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000003');
-select pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
-  $q$delete from public.anni_scolastici where id = 'e0000000-0000-0000-0000-000000000001'$q$);
+select is(
+  pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+    $q$delete from public.anni_scolastici where id = 'e0000000-0000-0000-0000-000000000001'$q$),
+  'ok', 'admin: la DELETE di un anno concluso non tocca righe'
+);
 select is(
   (select count(*)::int from public.anni_scolastici where id = 'e0000000-0000-0000-0000-000000000001'),
   1, 'admin: un anno concluso non si elimina'
@@ -365,10 +368,16 @@ select is(
     $q$delete from public.anni_scolastici where id = 'e0000000-0000-0000-0000-000000000027'$q$),
   'ok', 'maestra: la DELETE non tocca righe'
 );
-select pg_temp.write_as('a0000000-0000-0000-0000-000000000004',
-  $q$delete from public.anni_scolastici where id = 'e0000000-0000-0000-0000-000000000027'$q$);
-select pg_temp.write_as(null,
-  $q$delete from public.anni_scolastici where id = 'e0000000-0000-0000-0000-000000000027'$q$);
+select is(
+  pg_temp.write_as('a0000000-0000-0000-0000-000000000004',
+    $q$delete from public.anni_scolastici where id = 'e0000000-0000-0000-0000-000000000027'$q$),
+  'ok', 'genitore: la DELETE non tocca righe'
+);
+select is(
+  pg_temp.write_as(null,
+    $q$delete from public.anni_scolastici where id = 'e0000000-0000-0000-0000-000000000027'$q$),
+  '42501', 'anonimo: DELETE negata'
+);
 select is(
   (select count(*)::int from public.anni_scolastici where id = 'e0000000-0000-0000-0000-000000000027'),
   1, 'maestra, genitore e anonimo non eliminano l''anno in preparazione'
@@ -426,10 +435,16 @@ select is(
     $q$insert into public.sezioni (nome, anno_scolastico_id) values ('Sezione pgTAP admin conclusa', 'e0000000-0000-0000-0000-000000000001')$q$),
   '42501', 'admin: non aggiunge sezioni a un anno concluso'
 );
-select pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
-  $q$update public.sezioni set nome = 'Modificata', attiva = false where id = 'b0000000-0000-0000-0000-000000000004'$q$);
-select pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
-  $q$delete from public.sezioni where id = 'b0000000-0000-0000-0000-000000000004'$q$);
+select is(
+  pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+    $q$update public.sezioni set nome = 'Modificata', attiva = false where id = 'b0000000-0000-0000-0000-000000000004'$q$),
+  'ok', 'admin: l''UPDATE di una sezione di un anno concluso non tocca righe'
+);
+select is(
+  pg_temp.write_as('a0000000-0000-0000-0000-000000000001',
+    $q$delete from public.sezioni where id = 'b0000000-0000-0000-0000-000000000004'$q$),
+  'ok', 'admin: la DELETE di una sezione di un anno concluso non tocca righe'
+);
 select results_eq(
   $q$select nome, attiva from public.sezioni where id = 'b0000000-0000-0000-0000-000000000004'$q$,
   $q$values ('Sezione pgTAP conclusa'::text, true)$q$,
