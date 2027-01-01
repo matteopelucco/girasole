@@ -41,6 +41,7 @@ import {
   formCreaSezione,
   tipoSezioneInElenco,
 } from './pagina-prezzi';
+import { annoScelto, navigazioneAnni, pulsanteCreaSezione } from './pagina-anno-scolastico';
 import { PERCORSO_UTENTI, aggiornaRigaUtente, schedaUtente, selectRuolo } from './pagina-personale';
 
 function gruppoClassiAssegnate(page: Page) {
@@ -72,9 +73,8 @@ test.describe('50 — Amministrazione base', () => {
     await page.getByPlaceholder('Nome sezione (es. Girasoli)').fill(nome);
     // Con un tipo: una sezione senza tipo accende l'allarme prezzi (specs/62).
     await campoTipoNuovaSezione(page).selectOption('materna');
-    // Due form "Crea" in pagina (Anni scolastici + Sezioni, in quest'ordine
-    // nel DOM — vedi specs/04 - data-types.md): questo è quello di Sezioni.
-    await page.getByRole('button', { name: 'Crea' }).nth(1).click();
+    // "Crea" esatto, dentro il form Sezioni: c'è anche "Crea anno" (specs/65).
+    await pulsanteCreaSezione(page).click();
 
     await expect(rigaSezione(page, nome)).toBeVisible({ timeout: 20_000 });
   });
@@ -100,6 +100,9 @@ test.describe('50 — Amministrazione base', () => {
 
   test('vedere le classi con i bambini assegnati', async ({ page }) => {
     await page.goto('/admin');
+    // Le classi sono quelle dell'anno attivo, e si può cambiare anno (ANN-04).
+    await expect(annoScelto(page)).toContainText('Attivo');
+    await expect(navigazioneAnni(page)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Classi e bambini assegnati' })).toBeVisible();
     await expect(
       page.getByRole('heading', { name: 'Bambini senza classe o disattivati' })
@@ -355,13 +358,13 @@ test.describe('50 — Tipo di sezione e costi iniziali', () => {
 
     await page.getByPlaceholder('Nome sezione (es. Girasoli)').fill(conTipo);
     await campoTipo.selectOption('primavera');
-    await clickEAttendiAzione(page, formCreaSezione(page).getByRole('button', { name: 'Crea' }));
+    await clickEAttendiAzione(page, pulsanteCreaSezione(page));
     await expect(rigaSezione(page, conTipo)).toBeVisible({ timeout: 20_000 });
     await expect(tipoSezioneInElenco(rigaSezione(page, conTipo))).toHaveText('Primavera');
 
     // Il tipo è facoltativo: con "Nessuno" la sezione si crea comunque, senza indicazione.
     await page.getByPlaceholder('Nome sezione (es. Girasoli)').fill(senzaTipo);
-    await clickEAttendiAzione(page, formCreaSezione(page).getByRole('button', { name: 'Crea' }));
+    await clickEAttendiAzione(page, pulsanteCreaSezione(page));
     await expect(rigaSezione(page, senzaTipo)).toBeVisible({ timeout: 20_000 });
     await expect(tipoSezioneInElenco(rigaSezione(page, senzaTipo))).toHaveCount(0);
 

@@ -2,11 +2,30 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
+import { validaNuovoAnno, type AnnoScolastico } from '@/lib/anniScolastici';
 import { emailListaValida } from '@/lib/costiBambino';
 import { formattaMeseItaliano, meseDaData, oggi } from '@/lib/date';
 import { leggiTipoSezione, parseImportoOpzionale } from '@/lib/prezzi';
 import type { EsitoAzione } from '@/components/FormConEsito';
 import type { StatoImporti } from '@/components/FormImporti';
+
+const MESSAGGIO_SEZIONE_NON_ASSEGNABILE = "Scegli una sezione dell'anno scolastico attivo.";
+const MESSAGGIO_SEZIONE_NON_MODIFICABILE = 'Sezione non trovata, o di un anno concluso (sola lettura).';
+
+// I bambini si assegnano solo alle sezioni dell'anno attivo (specs/65).
+async function sezioneDellAnnoAttivo(
+  supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'],
+  sezioneId: string
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('sezioni')
+    .select('id, anni_scolastici!inner(stato)')
+    .eq('id', sezioneId)
+    .eq('anni_scolastici.stato', 'attivo')
+    .maybeSingle();
+  if (error) console.error('Controllo dell\'anno della sezione non riuscito:', error.message);
+  return !!data;
+}
 
 export async function creaSezione(_stato: EsitoAzione, formData: FormData): Promise<EsitoAzione> {
   const { supabase } = await requireAdmin();
@@ -19,6 +38,20 @@ export async function creaSezione(_stato: EsitoAzione, formData: FormData): Prom
   // un tipo noto è rifiutato, non trasformato in "nessun tipo".
   const tipo = leggiTipoSezione(formData.get('tipo'));
   if (!tipo.ok) return { ok: false, messaggio: 'Scegli un tipo di sezione valido.' };
+
+  // L'anno è quello che l'admin sta guardando; senza, il database usa quello
+  // attivo. Uno concluso è in sola lettura (lo dice anche la RLS).
+  if (annoScolasticoId) {
+    const { data: anno } = await supabase
+      .from('anni_scolastici')
+      .select('stato')
+      .eq('id', annoScolasticoId)
+      .maybeSingle();
+    if (!anno) return { ok: false, messaggio: 'Anno scolastico non trovato.' };
+    if (anno.stato === 'concluso') {
+      return { ok: false, messaggio: 'Anno concluso: si può solo consultare.' };
+    }
+  }
 
   const { error } = await supabase
     .from('sezioni')
@@ -53,7 +86,7 @@ export async function aggiornaTipoSezione(
   if (error) {
     return { ok: false, messaggio: 'Impossibile aggiornare il tipo della sezione.', dettaglio: error.message };
   }
-  if (!data?.length) return { ok: false, messaggio: 'Sezione non trovata.' };
+  if (!data?.length) return { ok: false, messaggio: MESSAGGIO_SEZIONE_NON_MODIFICABILE };
 
   revalidatePath('/admin');
   return { ok: true };
@@ -69,10 +102,11 @@ export async function toggleAttivaSezione(
 
   if (!sezioneId) return { ok: false, messaggio: 'Sezione non valida.' };
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('sezioni')
     .update({ attiva: !attivaAttuale })
-    .eq('id', sezioneId);
+    .eq('id', sezioneId)
+    .select('id');
   if (error) {
     return {
       ok: false,
@@ -80,21 +114,40 @@ export async function toggleAttivaSezione(
       dettaglio: error.message,
     };
   }
+  if (!data?.length) return { ok: false, messaggio: MESSAGGIO_SEZIONE_NON_MODIFICABILE };
 
   revalidatePath('/admin');
   return { ok: true };
 }
 
+// specs/65 ANN-02, ANN-03: crea l'anno in preparazione. I controlli sono
+// ripetuti dal database (migration 0081), che vale anche per le richieste
+// contemporanee.
 export async function creaAnnoScolastico(
   _stato: EsitoAzione,
   formData: FormData
 ): Promise<EsitoAzione> {
   const { supabase } = await requireAdmin();
-  const nome = (formData.get('nome') as string)?.trim();
+  const nuovo = {
+    nome: ((formData.get('nome') as string) || '').trim(),
+    data_inizio: (formData.get('data_inizio') as string) || '',
+    data_fine: (formData.get('data_fine') as string) || '',
+  };
 
-  if (!nome) return { ok: false, messaggio: "Inserisci un nome per l'anno scolastico." };
+  const { data: anni, error: erroreLettura } = await supabase
+    .from('anni_scolastici')
+    .select('id, nome, stato, data_inizio, data_fine');
+  if (erroreLettura) {
+    return {
+      ok: false,
+      messaggio: "Impossibile creare l'anno scolastico.",
+      dettaglio: erroreLettura.message,
+    };
+  }
+  const problema = validaNuovoAnno(nuovo, anni as AnnoScolastico[]);
+  if (problema) return { ok: false, messaggio: problema };
 
-  const { error } = await supabase.from('anni_scolastici').insert({ nome });
+  const { error } = await supabase.from('anni_scolastici').insert({ ...nuovo, stato: 'in_preparazione' });
   if (error) {
     return {
       ok: false,
@@ -139,6 +192,10 @@ export async function creaBambino(_stato: EsitoAzione, formData: FormData): Prom
     return { ok: false, messaggio: 'Compila nome e cognome del bambino.' };
   }
 
+  if (sezioneId && !(await sezioneDellAnnoAttivo(supabase, sezioneId))) {
+    return { ok: false, messaggio: MESSAGGIO_SEZIONE_NON_ASSEGNABILE };
+  }
+
   // Bambino e, se la sezione ha un tipo, la sua riga di costi nascono insieme
   // in un'unica operazione del database (specs/50 AMM-03, AMM-05): se i costi
   // non si scrivono, non resta nemmeno il bambino. Senza sezione o senza tipo
@@ -167,6 +224,13 @@ export async function aggiornaBambino(_stato: EsitoAzione, formData: FormData): 
 
   if (!bambinoId || !nome || !cognome) {
     return { ok: false, messaggio: 'Compila nome e cognome del bambino.' };
+  }
+
+  // La sezione che il bambino ha già si può risalvare; per cambiarla serve
+  // una sezione dell'anno attivo.
+  if (sezioneId && !(await sezioneDellAnnoAttivo(supabase, sezioneId))) {
+    const { data: attuale } = await supabase.from('bambini').select('sezione_id').eq('id', bambinoId).maybeSingle();
+    if (attuale?.sezione_id !== sezioneId) return { ok: false, messaggio: MESSAGGIO_SEZIONE_NON_ASSEGNABILE };
   }
 
   const { error } = await supabase
@@ -403,6 +467,10 @@ export async function assegnaSezioneBambino(
 
   if (!bambinoId || !sezioneId) {
     return { ok: false, messaggio: 'Scegli una sezione da assegnare.' };
+  }
+
+  if (!(await sezioneDellAnnoAttivo(supabase, sezioneId))) {
+    return { ok: false, messaggio: MESSAGGIO_SEZIONE_NON_ASSEGNABILE };
   }
 
   const { error } = await supabase

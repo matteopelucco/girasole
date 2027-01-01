@@ -9,6 +9,7 @@ import { riquadroVariants } from '@/components/ui/riquadro';
 import { Campo } from '@/components/ui/campo';
 import { Selezione } from '@/components/ui/selezione';
 import { requireAdmin } from '@/lib/auth';
+import { sezioniAssegnabili } from '@/lib/anniScolastici';
 import { formattaImporto } from '@/lib/comunicazioneRetta';
 import { formattaDataOraItaliana, formattaMeseItaliano, meseDaData, meseSuccessivo, oggi } from '@/lib/date';
 import { formattaImporto as formattaImportoInput, rettaPerTipo, type TipoSezione } from '@/lib/prezzi';
@@ -28,13 +29,13 @@ export default async function BambinoDettaglioPage(props: { params: Promise<{ id
   const params = await props.params;
   const { supabase, user, profilo } = await requireAdmin();
 
-  const [{ data: bambino }, { data: sezioni }, { data: costi }, { data: creditiDebiti }] = await Promise.all([
+  const [{ data: bambino }, { data: sezioni }, { data: costi }, { data: creditiDebiti }, { data: anni }] = await Promise.all([
     supabase
       .from('bambini')
       .select('id, nome, cognome, data_nascita, sesso, sezione_id, note_allergie, altre_note, attiva, updated_at')
       .eq('id', params.id)
       .maybeSingle(),
-    supabase.from('sezioni').select('id, nome, tipo').order('nome'),
+    supabase.from('sezioni').select('id, nome, tipo, anno_scolastico_id').order('nome'),
     supabase
       .from('costi_bambini')
       .select(
@@ -47,9 +48,14 @@ export default async function BambinoDettaglioPage(props: { params: Promise<{ id
       .select('id, mese_competenza, importo, nota, origine, creato_da_nome, created_at, applicato_il')
       .eq('bambino_id', params.id)
       .order('created_at', { ascending: false }),
+    supabase.from('anni_scolastici').select('id, nome, stato'),
   ]);
 
   if (!bambino) redirect('/admin');
+
+  // specs/65: si scelgono solo le sezioni dell'anno attivo (più quella attuale).
+  const idAnnoAttivo = anni?.find((anno) => anno.stato === 'attivo')?.id;
+  const sezioniScelta = sezioniAssegnabili(sezioni ?? [], idAnnoAttivo, bambino.sezione_id);
 
   // Valori della scheda Costi (specs/55). Con la riga salvata: quelli salvati.
   // Senza (COS-02, COS-04): una PROPOSTA dai prezzi predefiniti, non salvata
@@ -151,9 +157,11 @@ export default async function BambinoDettaglioPage(props: { params: Promise<{ id
             className="w-full"
           >
             <option value="">Nessuna sezione</option>
-            {sezioni?.map((sezione) => (
+            {sezioniScelta.map((sezione) => (
               <option key={sezione.id} value={sezione.id}>
                 {sezione.nome}
+                {sezione.anno_scolastico_id !== idAnnoAttivo &&
+                  ` (${anni?.find((anno) => anno.id === sezione.anno_scolastico_id)?.nome ?? 'altro anno'})`}
               </option>
             ))}
           </Selezione>
