@@ -722,6 +722,17 @@ Motivazioni in [ADR-0009](adr/0009-giro-di-fumo-sull-anteprima-vercel.md).
   rifiutato, il test dice di controllare che l'anteprima punti al DB di test.
   Gli account esistono solo nel DB di test: contro un'anteprima che puntasse per
   errore al DB di produzione, il login fallirebbe.
+- **Collegamento al DB (pooler)**: i runner di GitHub non hanno IPv6, mentre
+  l'indirizzo diretto del DB è solo IPv6 (errore "IPv6 is not supported on your
+  current network"). Il reset usa quindi il secret `SUPABASE_TEST_POOLER_URL`:
+  dal progetto di **test** su Supabase, "Connect" > "Session pooler" (porta 5432,
+  non 6543), con la password del DB al posto del segnaposto. La forma è
+  `postgresql://postgres.<ref-test>:<password>@<host>.pooler.supabase.com:5432/postgres`.
+  Se la password ha caratteri speciali (`@`, `:`, `/`, `#`, `?`) vanno codificati
+  (es. `@` diventa `%40`). Si inserisce con `gh secret set SUPABASE_TEST_POOLER_URL`
+  o da GitHub, mai in chat né in un file. Il job rifiuta un indirizzo che non sia
+  del progetto in `SUPABASE_TEST_PROJECT_REF`: mai la produzione. Se cambia la
+  password del DB di test, va aggiornato. Senza il secret si usa il ref, come prima.
 - **Dati di prova**: avvisi `Fumo anteprima <ruolo> ...`, cancellati a fine
   test (anche se il test fallisce). A inizio test ogni ruolo cancella anche
   i propri residui di un giro precedente (solo quelli con il proprio ruolo
