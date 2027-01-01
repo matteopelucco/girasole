@@ -164,6 +164,10 @@ jobs:
       # migration e il seed della PR sul DB di test remoto. `--remote=<ref>`
       # indica il progetto di TEST (senza, la CLI 3 lavora sul DB locale);
       # `--yes` salta la conferma, che in CI non ha nessuno a cui chiederla.
+      # I runner di GitHub non hanno IPv6 e l'indirizzo diretto del DB è solo
+      # IPv6: se c'è il secret SUPABASE_TEST_POOLER_URL (session pooler, IPv4)
+      # si passa da lì. Prima si controlla che sia del progetto di TEST: un
+      # indirizzo sbagliato non deve poter azzerare un altro database.
       - name: Reset del DB di test (Supabase CLI)
         id: reset-db
         working-directory: principale
@@ -172,13 +176,28 @@ jobs:
             echo "::error::La variabile SUPABASE_TEST_PROJECT_REF è vuota: reset non eseguito."
             exit 1
           fi
+          DESTINAZIONE="$SUPABASE_TEST_PROJECT_REF"
+          if [ -n "$SUPABASE_TEST_POOLER_URL" ]; then
+            # Forma esatta, senza mai stampare l'indirizzo (contiene la password).
+            FORMA="^postgres(ql)?://postgres\.${SUPABASE_TEST_PROJECT_REF}:([^@/?#[:space:]]+)@[a-z0-9-]+\.pooler\.supabase\.com:5432/postgres$"
+            if ! [[ "$SUPABASE_TEST_POOLER_URL" =~ $FORMA ]]; then
+              echo "::error::SUPABASE_TEST_POOLER_URL non è il session pooler (porta 5432) del progetto di test: reset non eseguito. Vedi docs/sviluppo-dettagli.md, Giro di fumo."
+              exit 1
+            fi
+            echo "::add-mask::${BASH_REMATCH[2]}"
+            DESTINAZIONE="$SUPABASE_TEST_POOLER_URL"
+          else
+            echo "::warning::Secret SUPABASE_TEST_POOLER_URL assente: provo con il ref del progetto, che senza IPv6 può fallire."
+          fi
           # Solo migration e seed della PR dentro la cartella di `main`.
           rm -rf supabase/migrations
           cp -r ../supabase/migrations supabase/migrations
           cp ../supabase/seed.sql supabase/seed.sql
-          supabase db reset --remote="$SUPABASE_TEST_PROJECT_REF" --yes
+          supabase db reset --remote="$DESTINAZIONE" --yes
         env:
           SUPABASE_TEST_PROJECT_REF: ${{ vars.SUPABASE_TEST_PROJECT_REF }}
+          # Indirizzo del session pooler, password del DB di test compresa.
+          SUPABASE_TEST_POOLER_URL: ${{ secrets.SUPABASE_TEST_POOLER_URL }}
           # Token di accesso personale Supabase (Management API), non la
           # password del database: letto automaticamente dalla CLI.
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
