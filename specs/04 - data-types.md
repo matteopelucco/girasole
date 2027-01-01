@@ -28,7 +28,9 @@ Dati obbligatori: Nome, Attiva (true/false) — le classi non attive non
 sono visualizzabili nel sistema da parte dei genitori.
 
 ## Anno Scolastico
-Dati obbligatori: Nome.
+Dati obbligatori: Nome (es. "2026/2027"), Data di inizio, Data di fine, Stato
+(in preparazione, attivo, concluso). Uno solo è attivo. Regole e scenari in
+[65 - anno-scolastico.md](65%20-%20anno-scolastico.md).
 
 ## Alunno
 Rappresenta l'alunno frequentante l'asilo (`bambini` a DB, stesso nome
@@ -49,8 +51,8 @@ identici — evita inserimenti duplicati dello stesso bambino.
 - **Alunno → Classe**: un alunno appartiene a tante classi nel tempo (un
   alunno che entra in materna 1 ed esce in materna 3 è associato a 3
   classi).
-- **Classe → Anno Scolastico**: una classe può appartenere a un solo
-  anno scolastico.
+- **Classe → Anno Scolastico**: una classe appartiene sempre a un solo
+  anno scolastico, che non cambia dopo la creazione (ANN-05).
 - **Alunno → Utente "genitore"**: relazione 1:n, ma limitata — massimo
   un padre e una madre per alunno.
 - **Utente "maestra"/"assistente" → Classe**: una maestra o un'assistente
@@ -59,14 +61,13 @@ identici — evita inserimenti duplicati dello stesso bambino.
 
 ## Scenario: admin crea un anno scolastico
 Dato che sono autenticato come admin
-Quando su `/admin` inserisco un nome (es. "2026/2027") nel form "Anni
-scolastici" e confermo
-Allora l'anno scolastico compare nell'elenco, disponibile per essere
-scelto quando si crea una classe
+E non c'è già un anno in preparazione
+Quando su `/admin` creo il nuovo anno, con le date proposte o modificate
+Allora l'anno scolastico compare come "In preparazione" (ANN-02, ANN-03)
 
 ## Scenario: admin crea una classe con anno scolastico
-Quando su `/admin` creo una sezione scegliendo (opzionalmente) un anno
-scolastico
+Quando su `/admin`, guardando l'anno attivo o quello in preparazione, creo
+una sezione
 Allora la sezione compare in elenco collegata a quell'anno scolastico
 
 ## Scenario: admin disattiva e riattiva una classe
@@ -98,11 +99,13 @@ quell'utente
   del progetto: `sezioni` per Classe, `bambini` per Alunno (vedi
   `CLAUDE.md`, sezione Convenzioni) — evita una rinomina ad ampio
   raggio di tabelle/RLS/pagine già in produzione.
-- `bambini.sezione_id` resta la "classe corrente" di un alunno, usata da
+- `bambini.sezione_id` resta la "classe corrente" di un alunno, sempre
+  dell'anno attivo, usata da
   presenze/pasti (vedi
   [13 - segna-presenza.md](13%20-%20segna-presenza.md),
   [14 - segna-pasto.md](14%20-%20segna-pasto.md)). Lo storico multi-classe
-  nel tempo è modellato a parte (vedi Fuori scope sotto).
+  nel tempo è nella tabella `bambini_sezioni_storico`, aggiornata da sola
+  (regole in [65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-28..30).
 - L'unicità Nome+Cognome+Data di nascita è imposta con un indice unico
   case-insensitive in DB (`supabase/migrations/0010_alunno_univoco.sql`),
   non solo lato UI: chi crea un bambino via API/script bypassando
@@ -113,11 +116,6 @@ Le seguenti parti dello schema sono pronte a DB (migration
 `supabase/migrations/0006_data_types.sql`) ma senza una UI dedicata,
 con lo stesso approccio già usato per il portale genitori (vedi
 [00 - overview.md](00%20-%20overview.md)):
-- Storico "alunno → classe nel tempo" (tabella
-  `bambini_sezioni_storico`): oggi l'admin gestisce solo la classe
-  corrente di un alunno (`bambini.sezione_id`), non lo storico
-  multi-anno. Backlog: issue
-  [#86](https://github.com/matteopelucco/girasole/issues/86).
 - Distinzione padre/madre su un genitore (`bambini_genitori.tipo_genitore`,
   con vincolo di al più un padre e una madre per alunno): non esiste
   ancora una pagina che colleghi genitori e alunni. Backlog: issue

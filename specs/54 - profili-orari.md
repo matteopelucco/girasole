@@ -130,9 +130,7 @@ Allora vengo reindirizzato alla dashboard
   precaricate") e per il pannello `/dashboard/profilo-orario`.
 - Eliminare un profilo orario assegnato a uno o più utenti non è
   bloccato: l'assegnazione di quegli utenti torna semplicemente vuota
-  (`on delete set null`), stesso pattern già usato per
-  `sezioni.anno_scolastico_id` (vedi
-  [04 - data-types.md](04%20-%20data-types.md)).
+  (`on delete set null`).
 - Il pannello `/dashboard/profilo-orario` è riservato a chi è abilitato al
   report ore (`profili.abilitato_ore_lavoro`, nessun bypass nemmeno per
   l'admin, come per `/dashboard/ore-lavoro`); ognuno vede solo il proprio

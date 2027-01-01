@@ -724,9 +724,12 @@ Allora vengo reindirizzato alla dashboard
 
 ## Regole
 - Il "mese corrente" è il mese del giorno in cui l'admin apre la
-  pagina (fuso Europe/Rome, coerente con `lib/date.ts`): non dipende da
-  nessuna configurazione separata (non esiste un "anno scolastico
-  corrente" da impostare per questo requisito).
+  pagina (fuso Europe/Rome, coerente con `lib/date.ts`): non dipende
+  dall'anno scolastico attivo, che decide solo quali bambini compaiono
+  ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-25). Anche l'anno della
+  quota dipende dal mese della retta, non dall'anno attivo (ISC-36).
+- Se il nuovo anno è già iniziato ma non è stato attivato, sopra la tabella
+  compare un avviso (ANN-32); l'invio non è bloccato.
 - Navigazione tra mesi con `?mese=YYYY-MM` (frecce "←"/"→", risolto/
   clampato da `lib/comunicazioneRetta.ts:meseRettaRichiesto`, stesso
   pattern di `?settimana=` in "Ore di lavoro" — specs/18,
@@ -745,9 +748,10 @@ Allora vengo reindirizzato alla dashboard
   cambia chi è ammesso all'invio, né come vengono calcolati o
   registrati gli importi (specs/55, "senza sezione" non è collegato ai
   costi). Nella vista di un mese passato lo stesso raggruppamento vale
-  sulle sole comunicazioni già inviate quel mese, in base alla sezione
-  ATTUALE del bambino (non quella che aveva al momento dell'invio, che
-  non viene registrata).
+  sulle sole comunicazioni già inviate quel mese, in base alla sezione che
+  il bambino aveva il giorno dell'invio, presa dalla storia delle classi
+  (specs/65): così un mese passato resta uguale anche dopo il passaggio
+  d'anno.
 - La pagina "Rette" non ha il limite di larghezza massima delle altre
   pagine admin (`max-w-[1800px]` invece di `max-w-6xl` su
   `app/admin/rette/page.tsx`): la tabella ha molte colonne strette, uno

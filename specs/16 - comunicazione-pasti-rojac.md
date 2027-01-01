@@ -278,6 +278,10 @@ requisito: resta il riepilogo rapido di presenze già esistente, la
 sezione "Comunicazione pasti" riguarda solo gli allegati PDF
 
 ## Regole
+- "Bambino attivo" e "tutte le classi" si riferiscono all'anno scolastico
+  attivo: i bambini in arrivo per il nuovo anno e quelli usciti non contano e
+  non bloccano la comunicazione ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md),
+  ANN-13 e ANN-25).
 - La comunicazione richiede che **ogni** bambino attivo dell'asilo (non
   solo quelli delle classi assegnate a chi comunica) abbia già una
   presenza segnata per quella data — qualunque stato (`presente`,

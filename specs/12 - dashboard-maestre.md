@@ -111,11 +111,15 @@ successiva, e nessun dato di altri bambini
 - Il riquadro "Prossimi eventi" legge solo `calendario_eventi` (issue #321,
   [64](64%20-%20calendario-eventi.md)): è separato dai giorni di chiusura
   ([53](53%20-%20calendario-scolastico.md)) e un suo guasto non rompe la dashboard.
+- Le classi e i bambini mostrati sono sempre quelli dell'anno scolastico
+  attivo ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md)): chi ha classi solo in
+  un anno concluso o in preparazione è come se non ne avesse.
 - Il contenuto mostrato dipende dal ruolo del profilo (`admin`, `maestra`,
   `assistente`, altro), non dal solo fatto di essere autenticati.
 - Il selettore di data, dentro "Presenze e pasti" (non in dashboard),
   permette di consultare presenze/pasti di qualunque data passata o
-  futura; se e quando quei dati sono modificabili dipende dal ruolo e
+  futura (per maestra e assistente, non prima del passaggio all'anno
+  scolastico attivo: ANN-26); se e quando quei dati sono modificabili dipende dal ruolo e
   dalla data (vedi le Regole in
   [13 - segna-presenza.md](13%20-%20segna-presenza.md) e
   [14 - segna-pasto.md](14%20-%20segna-pasto.md)).

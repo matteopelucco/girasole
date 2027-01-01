@@ -221,6 +221,11 @@ E un carattere non codificabile dal font del PDF (es. un'emoji) viene
 sostituito da "?" senza far fallire la generazione
 
 ## Regole
+- Classi e bambini seguono le regole di [51 - report.md](51%20-%20report.md):
+  ogni giorno nella classe di quel giorno, anche nella settimana o nel mese del
+  passaggio d'anno. Le anomalie riguardano solo classi e bambini dell'anno
+  scolastico del giorno riportato, mai quelli in preparazione
+  ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md)).
 - Destinatario configurabile, non hardcoded: variabile d'ambiente
   `REPORT_EMAIL_DESTINATARIO`, con `info@asilosartorio.it` come valore
   di default se la variabile non è impostata. Accetta un solo indirizzo
