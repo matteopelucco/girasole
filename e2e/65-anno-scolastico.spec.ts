@@ -8,9 +8,10 @@
 // e dopo, anche se fallisce. Aiuti e limiti in ./pagina-anno-scolastico.
 import { test, expect } from './fixture-bambino';
 import { SEZIONE_FIXTURE_ID, accediComeAdminDb } from './fixture-bambino';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   alertApp,
+  clickEAttendiAzione,
   formCreaBambino,
   hasCredenziali,
   nessunaViolazioneA11yGrave,
@@ -279,5 +280,63 @@ test.describe('65 — Anno scolastico', () => {
     const { error } = await db.from('sezioni').update({ anno_scolastico_id: attivo.id }).eq('id', nuova.id);
     expect(error).not.toBeNull();
     expect((await sezioniPerNome(db, nome)).find((s) => s.id === nuova.id)?.anno_scolastico_id).toBe(preparazione.id);
+  });
+
+  test('ANN-05: un bambino non si assegna a una classe del nuovo anno, nemmeno forzando la richiesta', async ({
+    page,
+    adminDb,
+    bambino,
+  }) => {
+    const db = adminDb!;
+    const preparazione = await creaAnnoInPreparazione(db);
+    const nome = nomeSezioneUnico('non assegnabile');
+    const sezioneId = await creaSezioneDiAnno(db, preparazione.id, nome);
+    const sezioneDelBambino = async () =>
+      (await db.from('bambini').select('sezione_id').eq('id', bambino.id).single()).data?.sezione_id;
+
+    // La tendina non offre la classe; la aggiungo a mano, come farebbe una
+    // richiesta costruita fuori dalla schermata.
+    const forzaSezione = async (tendina: Locator) => {
+      await expect(tendina.locator('option', { hasText: nome })).toHaveCount(0);
+      await tendina.evaluate((select: HTMLSelectElement, id) => {
+        select.add(new Option('Forzata', id));
+        select.value = id;
+      }, sezioneId);
+    };
+    const rifiutato = () => expect(alertApp(page)).toContainText("Scegli una sezione dell'anno scolastico attivo.");
+
+    await test.step('dalla scheda del bambino', async () => {
+      await page.goto(`/admin/bambini/${bambino.id}`);
+      await forzaSezione(page.locator('select[name="sezione_id"]'));
+      await clickEAttendiAzione(page, page.getByRole('button', { name: 'Salva modifiche' }));
+      await rifiutato();
+      expect(await sezioneDelBambino()).toBe(SEZIONE_FIXTURE_ID);
+    });
+
+    await test.step('creando un bambino', async () => {
+      const cognome = `E2eForzato${Date.now()}`;
+      await page.goto('/admin');
+      const form = formCreaBambino(page);
+      await form.getByPlaceholder('Nome', { exact: true }).fill('Forzato');
+      await form.getByPlaceholder('Cognome').fill(cognome);
+      await form.getByLabel('Data di nascita').fill('2021-01-01');
+      await form.getByLabel('Sesso').selectOption('F');
+      await forzaSezione(form.locator('select[name="sezione_id"]'));
+      await clickEAttendiAzione(page, form.getByRole('button', { name: 'Aggiungi bambino' }));
+      await rifiutato();
+      const { data } = await db.from('bambini').select('id').eq('cognome', cognome);
+      expect(data).toEqual([]);
+    });
+
+    await test.step('assegnando un bambino senza classe', async () => {
+      const { error } = await db.from('bambini').update({ sezione_id: null }).eq('id', bambino.id);
+      expect(error).toBeNull();
+      await page.goto('/admin');
+      const riga = page.locator('#bambini-senza-classe li', { hasText: bambino.cognome });
+      await forzaSezione(riga.locator('select[name="sezione_id"]'));
+      await clickEAttendiAzione(page, riga.getByRole('button', { name: 'Assegna' }));
+      await rifiutato();
+      expect(await sezioneDelBambino()).toBeNull();
+    });
   });
 });
