@@ -24,7 +24,9 @@ questo file descrive solo come sono disposte nella schermata.
 ## Struttura della schermata
 Dall'alto verso il basso:
 1. Titolo "Presenze e pasti" e selettore di data (←/→/calendario), come
-   già per le vecchie schermate separate.
+   già per le vecchie schermate separate. Maestra e assistente non vanno
+   prima dell'inizio dell'anno attivo; l'admin sì, e vede le classi di quei
+   giorni ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-26 e ANN-27).
 2. Riepilogo aggregato di tutte le classi visibili (card "Riepilogo
    giornaliero" — vedi [12 - dashboard-maestre.md](12%20-%20dashboard-maestre.md)).
    Nella **stessa card**, subito sotto gli specchietti, il capitolo

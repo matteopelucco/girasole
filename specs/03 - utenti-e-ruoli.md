@@ -78,16 +78,22 @@ in ogni file — il dettaglio di ciascuna riga resta nel file linkato.
 | Funzionalità | admin | maestra | assistente | genitore |
 | --- | --- | --- | --- | --- |
 | Sezioni/bambini/utenti ([50](50%20-%20amministrazione_base.md)) | crud | — | — | — |
+| Anni scolastici: preparazione e passaggio ([65](65%20-%20anno-scolastico.md)) | crea, modifica, attiva | — | — | — |
 | Presenze, incl. pre/post-asilo ([13](13%20-%20segna-presenza.md)) — sezione "Presenza" di [10](10%20-%20presenze-e-pasti.md) | crud, ogni data | legge ogni data; crea e modifica (mai elimina) solo oggi, proprie sezioni; dopo la comunicazione a Rojac niente Assente/Malattia sui bambini con pasto "sì" ([16](16%20-%20comunicazione-pasti-rojac.md)) | come la maestra | lettura, solo il proprio figlio (fuori scope UI) |
 | Pasti ([14](14%20-%20segna-pasto.md)) — sezione "Pasto" di [10](10%20-%20presenze-e-pasti.md) | crud, ogni data | legge ogni data; crea e modifica (mai elimina) solo oggi, proprie sezioni; sola lettura dopo la comunicazione a Rojac ([16](16%20-%20comunicazione-pasti-rojac.md)) | **nessun accesso** (colonna non mostrata, dati non letti) | lettura, solo il proprio figlio (fuori scope UI) |
 | Avvisi ([15](15%20-%20memo.md)) | crud | crud | crud | lettura dei soli avvisi a lui destinati (fuori scope UI) |
-| Report/anagrafica classi ([51](51%20-%20report.md)) | tutte le classi | proprie classi | proprie classi | — |
+| Report/anagrafica classi ([51](51%20-%20report.md)) | tutte le classi, di ogni anno | proprie classi dell'anno attivo | proprie classi dell'anno attivo | — |
 
 Nota su pre/post-asilo (issue #399): maestra e assistente vedono nella
 schermata presenze solo "Già pagato con l'abbonamento" / "Da addebitare
 nella prossima retta", mai importi né dati di `costi_bambini` (solo admin,
 [55](55%20-%20costi-bambino.md)); il genitore non vede nulla di questo
 ([13](13%20-%20segna-presenza.md), GET-07..GET-10).
+
+Nota sull'anno scolastico: per maestra e assistente "proprie sezioni" e "ogni
+data" valgono solo dentro l'anno attivo, cioè per le classi di quell'anno e
+dal giorno del passaggio in poi; l'anno in preparazione e quelli conclusi sono
+solo dell'admin ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-08 e ANN-26).
 
 Nota su presenze e pasti: l'eliminazione (DELETE) è riservata all'admin,
 che la usa per il reset di una giornata ([57](57%20-%20reset-giornata.md));

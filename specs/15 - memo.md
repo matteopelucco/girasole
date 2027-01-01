@@ -136,7 +136,11 @@ messaggio di successo
   lato client — campo obbligatorio — sia lato server).
 - Solo lo staff (maestra, assistente o admin) può creare avvisi (RLS su
   `promemoria` in `supabase/migrations/0001_init.sql`).
-- Lo staff vede tutti gli avvisi, indipendentemente dal destinatario; un
+- Le sezioni e i bambini tra cui scegliere sono quelli dell'anno scolastico
+  attivo. Gli avvisi per una sezione o un bambino pubblicati prima del passaggio
+  d'anno non sono più visibili a maestre e assistenti; quelli per tutti sì
+  ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-26).
+- Salvo la regola precedente, lo staff vede tutti gli avvisi, indipendentemente dal destinatario; un
   genitore (quando la UI esisterà, Fase 3) vedrà solo quelli destinati a
   "tutti", alla sezione di suo figlio, o a suo figlio.
 - Modificare o cancellare un avviso è permesso a qualunque membro dello

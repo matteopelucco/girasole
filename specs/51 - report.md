@@ -71,11 +71,21 @@ e numero di telefono
   "Post-asilo" i giorni con `post_asilo = true` (vedi
   [13 - segna-presenza.md](13%20-%20segna-presenza.md)).
 - "Pasti" nel report conta i giorni con stato `si`.
-- Il report mensile/settimanale/giornaliero mostra solo classi attive e
-  bambini attivi (stessa regola di
-  [13 - segna-presenza.md](13%20-%20segna-presenza.md)); l'anagrafica
-  classi mostra invece tutte le classi, anche non attive, per dare
-  visibilità completa su chi è assegnato dove.
+- Il report mensile/settimanale/giornaliero conta ogni giorno nella classe
+  che il bambino aveva **quel giorno**, non in quella di oggi: chi ha cambiato
+  classe nel periodo compare in entrambe, ciascuna con i suoi giorni, e chi è
+  stato disattivato resta nei giorni in cui c'era
+  ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-27..29). Il dettaglio di un
+  bambino mostra i giorni della classe da cui lo si apre.
+- Le classi non attive non compaiono nel report, salvo che nel periodo abbiano
+  avuto bambini. Il nome di una classe di un anno non attivo è seguito
+  dall'anno (es. "Girasoli 2026/2027").
+- Maestra e assistente vedono i bambini che oggi sono nelle loro classi
+  dell'anno attivo, per i soli giorni in cui erano in quelle classi, e non
+  vanno a periodi precedenti al passaggio d'anno (ANN-26).
+- L'anagrafica classi mostra le classi dell'anno attivo, anche quelle non
+  attive, per dare visibilità completa su chi è assegnato dove. L'admin può
+  scegliere anche un anno concluso o quello in preparazione.
 - La settimana va da lunedì a domenica.
 - La scelta del tipo di report (Mensile, Settimanale, Giornaliero) è un gruppo di
   link; quello in uso è marcato con `aria-current="page"`, non solo dal colore

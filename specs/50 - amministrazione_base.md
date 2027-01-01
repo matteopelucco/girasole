@@ -10,8 +10,9 @@ ordinaria: creare sezioni e bambini, e assegnare le maestre alle sezioni.
 ## Scenario: creare una sezione
 Dato che sono autenticato come admin
 Quando su `/admin` inserisco un nome sezione (es. "Girasoli") e confermo
-Allora la sezione compare nell'elenco sezioni, subito disponibile per
-assegnare bambini e maestre
+Allora la sezione compare nell'elenco sezioni dell'anno scolastico che sto
+guardando ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-05), subito
+disponibile per assegnare bambini e maestre
 
 ## Scenario: creare una sezione scegliendo il tipo
 **ID AMM-01**
@@ -87,8 +88,9 @@ propone la retta del tipo della nuova sezione (COS-04)
 ## Scenario: vedere le classi con i bambini assegnati
 Dato che sono autenticato come admin
 Quando apro `/admin`
-Allora vedo l'elenco di tutte le sezioni, ciascuna con l'elenco dei
-bambini attivi assegnati
+Allora vedo l'elenco di tutte le sezioni dell'anno scolastico attivo,
+ciascuna con l'elenco dei bambini attivi assegnati
+E posso passare all'anno in preparazione o a uno concluso (ANN-04)
 E vedo anche un elenco separato dei bambini senza sezione o disattivati
 E da ogni bambino elencato (in entrambi gli elenchi) posso aprire la sua
 scheda di dettaglio
@@ -167,6 +169,12 @@ bambini di quella sezione
 - La sezione è facoltativa alla creazione di un bambino: un bambino
   senza sezione (`sezione_id` nullo) compare nell'elenco "senza sezione
   o disattivati" finché non gli viene assegnata una classe.
+- Ogni sezione appartiene a un anno scolastico. Spostare, disattivare o
+  riattivare un bambino aggiorna da solo la storia delle sue classi, e vale
+  da quel giorno: i report dei giorni precedenti non cambiano
+  ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-28 e ANN-29).
+- Un bambino aggiunto all'anno in preparazione è "In arrivo": non compare tra
+  i disattivati e non si attiva prima del passaggio d'anno (ANN-12, ANN-13).
 - Una sezione ha un campo "Tipo" facoltativo (Materna, Primavera o
   nessuno), colonna `sezioni.tipo` (issue #396). Le sezioni esistenti
   partono senza tipo; l'allarme che le segnala è in #397. Il tipo serve

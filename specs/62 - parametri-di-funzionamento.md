@@ -287,6 +287,9 @@ salvato alla registrazione, ISC-15 in specs/60)
 - Il salvataggio è atomico (tutto o niente) e controlla la concorrenza
   (PRZ-09): rifiuta chi salva partendo da dati non più aggiornati.
 - I valori non vengono storicizzati: non resta traccia dei prezzi vecchi.
+- I prezzi sono unici, non uno per anno scolastico. Al passaggio d'anno quelli
+  dei bambini non cambiano: il riepilogo segnala chi ha prezzi diversi da quelli
+  di questa sezione ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-18).
 - L'allarme per prezzi mancanti e sezioni senza tipo (#397) è in
   [07 - allarmi.md](07%20-%20allarmi.md).
 - I gettoni di "Prezzi" si copiano nei costi del bambino come gli altri

@@ -502,6 +502,12 @@ E nell'email del job il controllo è "ok"
 E se un tipo di sezione torna vuoto, o una sezione senza tipo viene creata,
 l'allarme torna attivo
 
+## Nuovo anno scolastico da attivare
+L'admin attiva il nuovo anno a mano. Se mancano 7 giorni o meno all'inizio, o
+l'inizio è già passato, e non l'ha ancora fatto, un allarme glielo ricorda in
+dashboard, nella pagina "Allarmi" e nella campanella. Scenario ANN-31 in
+[65 - anno-scolastico.md](65%20-%20anno-scolastico.md).
+
 ## Scenario: maestra, assistente e genitore non vedono l'allarme prezzi
 Dato che l'allarme "Prezzi o tipi di sezione da completare" sarebbe attivo
 Quando apro l'app come maestra o assistente
@@ -595,6 +601,8 @@ E il genitore non ha la campanella e non vede nulla di tutto questo
   6. **Prezzi e tipi di sezione**: tutti i prezzi sono impostati e ogni
      sezione attiva ha un tipo (vedi la regola "Prezzi e tipi di sezione
      da completare").
+  7. **Nuovo anno scolastico**: il nuovo anno è stato attivato (vedi la regola
+     "Nuovo anno scolastico da attivare").
   Gli stati sono: "ok", "da sistemare", "non applicabile oggi" (con il
   motivo: prima delle 10:00, giorno di chiusura, nessun bambino attivo,
   prima del giorno 3) e "non ancora controllato". L'email parte solo se
@@ -648,6 +656,18 @@ E il genitore non ha la campanella e non vede nulla di tutto questo
   registro. Il cron legge `invii_rojac` con la service_role key (migration
   0066: solo SELECT, nessuna policy nuova, nessun privilegio per anon o
   authenticated).
+- **Anno attivo**: in tutto questo file "sezioni attive", "mie sezioni" e
+  "bambini attivi" sono solo quelli dell'anno scolastico attivo
+  ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md)). Classi e bambini dell'anno
+  in preparazione non fanno scattare nessun allarme: cosa manca a loro lo dice
+  il riepilogo del passaggio d'anno (ANN-17).
+- **Nuovo anno scolastico da attivare** (ANN-31): una sola voce, solo per
+  l'admin, conta 1 nella campanella. Logica pura in `lib/` (con unit test) che
+  riceve oggi, l'anno attivo e l'eventuale anno in preparazione. Nell'email il
+  controllo c'è sempre: "non applicabile oggi" fino a 8 giorni prima
+  dell'inizio, poi "da sistemare" finché l'anno non è attivo. Non dipende
+  dall'orario né dai giorni di chiusura, e fa partire l'email ogni giorno
+  finché non si risolve.
 - **Prezzi e tipi di sezione da completare** (issue #397): logica pura in
   `lib/` (con unit test) che riceve la riga dei prezzi (anche assente) e le
   sezioni attive e restituisce i prezzi mancanti (nulli o riga assente) e le

@@ -425,6 +425,9 @@ screen reader) e il significato è nella scritta
   un bambino disattivato dall'admin non compare più qui, pur restando
   collegate le sue presenze passate (vedi
   [50 - amministrazione_base.md](50%20-%20amministrazione_base.md)).
+  Eccezione, solo per l'admin: per una data di un anno scolastico concluso
+  l'elenco mostra i bambini e le classi di quel giorno, compresi quelli
+  usciti dopo ([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-27).
 - I bambini sono raggruppati per sezione, ordinati per cognome dentro
   ciascun gruppo (stesso pattern di raggruppamento di
   [56 - comunicazione-retta-mensile.md](56%20-%20comunicazione-retta-mensile.md)):

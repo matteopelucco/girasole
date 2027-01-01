@@ -107,8 +107,9 @@ Dato che ho scelto un bambino
 Quando premo "←" accanto all'anno scolastico
 Allora vedo lo stesso bambino sull'anno scolastico precedente, con i suoi
 mesi da settembre a giugno
-E premendo "→" torno a quello successivo (l'anno scolastico di riferimento è
-l'ultimo raggiungibile: non si naviga oltre)
+E premendo "→" torno a quello successivo (l'ultimo raggiungibile è l'anno
+scolastico di riferimento, o quello successivo se l'admin lo ha già creato:
+ANN-15, specs/65)
 
 ## Scenario: la tabella è da consultare, le azioni stanno in «Gestisci»
 **ID PAG-24**
@@ -484,6 +485,12 @@ per quel bambino e quell'anno esiste una registrazione, e vale come sempre
 (storico consultabile, stato e azioni invariati)
 E senza registrazione quelle righe non compaiono e non entrano nel totale:
 l'app non inventa quote "in attesa" per anni passati o per bambini usciti
+E fa eccezione l'anno successivo a quello di riferimento, se già creato: la riga
+compare per i bambini iscritti a quell'anno, anche in arrivo
+([65 - anno-scolastico.md](65%20-%20anno-scolastico.md), ANN-15)
+E a luglio e agosto, se il nuovo anno è già stato attivato, l'anno concluso è
+trattato come passato: un nuovo iscritto non risulta dover pagare la quota di
+un anno che non ha frequentato
 E per un bambino attivo senza sezione la riga compare normalmente: la quota non
 dipende dalla sezione
 E da settembre il nuovo anno scolastico di riferimento ha una nuova riga "Da
@@ -562,10 +569,9 @@ vengo respinto e non cambia nulla (controllo sul server e sul DB)
   (fuso Europe/Rome): da settembre a dicembre è l'anno che inizia quel
   settembre, da gennaio ad agosto è quello iniziato il settembre
   precedente (a luglio e agosto resta quindi l'anno appena concluso).
-  Non si può navigare oltre l'anno di riferimento; indietro sì (il
-  limite è l'anno 2000, per scartare valori assurdi). Non dipende dagli
-  "anni scolastici" anagrafici di specs/04, che sono solo un'etichetta
-  per raggruppare le sezioni.
+  Non dipende da quale anno è attivo (specs/65). Oltre l'anno di riferimento si
+  può andare solo a quello successivo, e solo se esiste già in "Sezioni e
+  bambini"; indietro sì (il limite è l'anno 2000, per scartare valori assurdi).
 - I mesi mostrati sono sempre dieci: settembre → giugno (luglio e agosto
   non hanno retta).
 - L'importo richiesto di un mese è letto da `comunicazioni_retta` (stesso
@@ -641,8 +647,10 @@ vengo respinto e non cambia nulla (controllo sul server e sul DB)
   leggono. Verificare in implementazione la regola di cancellazione quando
   si elimina un bambino, in coerenza con le altre tabelle dei pagamenti.
 - Quando una quota "conta" per un bambino e un anno (`lib/` puro, con test
-  unit): è mostrata se esiste una registrazione, oppure se il bambino è attivo,
-  l'anno è quello di riferimento e il prezzo attuale è maggiore di 0. È
+  unit): è mostrata se esiste una registrazione, oppure se il prezzo attuale è
+  maggiore di 0 e vale uno di questi casi: l'anno è quello di riferimento, non
+  è concluso e il bambino è attivo; oppure l'anno è il successivo, già creato,
+  e il bambino vi è iscritto (ISC-13, ANN-15). È
   "pagata" se lo stato è `corretto` o `importo_diverso`. Importo da mostrare e
   da sommare: l'importo atteso salvato se pagata, altrimenti il prezzo
   attuale (ISC-11, ISC-12, ISC-15). Il totale mensile e la mail non la usano mai.

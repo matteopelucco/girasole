@@ -168,6 +168,13 @@ della maestra, `5x` amministrazione.
   riquadro "Prossimi eventi" in dashboard (i 3 eventi più vicini, compreso quello
   in corso, con link alla pagina); sincronizzazione a mano dalla scheda "Azioni"
   di 63 (pulsante "Sincronizza calendario ora", solo admin, esito OK/ERRORE)
+- [65 - anno-scolastico.md](65%20-%20anno-scolastico.md) — l'anno scolastico
+  come confine vero (ANN-01..32): un solo anno attivo, su cui lavorano maestre,
+  presenze, mensa e rette; preparazione del nuovo anno (classi, maestre,
+  bambini, nuovi iscritti) senza toccare quello in corso; passaggio d'anno fatto
+  dall'admin con un pulsante dopo un riepilogo, con allarme se ci si dimentica;
+  storia delle classi di ogni bambino, per avere report giusti sugli anni
+  conclusi
 
 Quando si aggiunge un requisito nuovo che non rientra in nessuno scenario
 esistente, creare un nuovo file numerato in questa cartella (seguendo la
