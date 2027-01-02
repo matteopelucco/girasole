@@ -29,11 +29,12 @@ updates:
         applies-to: version-updates
         update-types:
           - "major"
-    # Major dello stack Next/React/tooling bloccati finché non si chiude
-    # A36 (issue #37, upgrade Next 15/16 + React 19): lì l'adattamento del
-    # codice (cookies()/headers() asincroni, ecc.) si fa a mano e in modo
-    # coordinato. Un bump automatico di questi pacchetti rompe tsc (vedi PR
-    # #66, chiusa, e issue #68 causa 1). Rimuovere questo blocco a #37 chiusa.
+    # Le versioni maggiori dello stack Next/React/tooling si aggiornano a mano,
+    # una PR per volta: un bump automatico in gruppo ha già rotto tsc (PR #66).
+    # Al 2 gennaio 2027 restano ferme di proposito: eslint alla 9 (i plugin di
+    # eslint-config-next non dichiarano ancora la 10), typescript alla 6.0
+    # (typescript-eslint non supporta la 7) e @types/node alla stessa versione
+    # maggiore di `engines` in package.json.
     ignore:
       - dependency-name: "next"
         update-types: ["version-update:semver-major"]
