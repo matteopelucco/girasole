@@ -112,13 +112,15 @@ jobs:
           # sono nel checkout locale del runner.
           fetch-depth: 0
 
-      # 22, non 20: lo script crea-utenti-e2e.mjs (job `e2e`) usa
+      # 24, come in `engines` di package.json (che decide anche la versione
+      # su Vercel): cambiarli insieme. Mai sotto la 22: lo script
+      # crea-utenti-e2e.mjs (job `e2e`) usa
       # @supabase/supabase-js, che su Node richiede il WebSocket nativo,
       # disponibile solo da Node 22. Lo stesso Node 22+ esegue nativamente
       # anche lo script TypeScript dello step 0 (issue #98).
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Installa le dipendenze
@@ -210,7 +212,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Installa le dipendenze
