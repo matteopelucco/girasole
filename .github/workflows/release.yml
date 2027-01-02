@@ -63,7 +63,7 @@ jobs:
       # classifica-pr.mts): nessuna dipendenza nuova.
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Decide il tag e prepara le note
         id: prepara
