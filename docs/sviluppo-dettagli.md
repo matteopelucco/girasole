@@ -14,6 +14,10 @@ Contesto operativo per Claude Code su questo progetto.
 - Tailwind CSS
 - Supabase (Postgres + Auth + Row Level Security) — client in `lib/supabase/`
 - Deploy: Vercel
+- Node.js 24 (supportato fino al 30 aprile 2028): la versione è in `engines`
+  di `package.json`, che prevale sull'impostazione del progetto Vercel, e in
+  `node-version` dei workflow. Si cambiano insieme, con `@types/node` alla
+  stessa versione maggiore.
 - Piani: **Pro** sia su Vercel sia su Supabase (da ottobre 2026; prima free
   tier/Hobby). I vincoli del piano free citati nello storico (es. il limite
   di 2 cron job di Vercel Hobby in `specs/07 - allarmi.md`) non valgono più
