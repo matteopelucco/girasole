@@ -6,26 +6,11 @@ import { validaNuovoAnno, type AnnoScolastico } from '@/lib/anniScolastici';
 import { emailListaValida } from '@/lib/costiBambino';
 import { formattaMeseItaliano, meseDaData, oggi } from '@/lib/date';
 import { leggiTipoSezione, parseImportoOpzionale } from '@/lib/prezzi';
+import { MESSAGGIO_SEZIONE_NON_ASSEGNABILE, sezioneDellAnnoAttivo } from '@/lib/sezioni';
 import type { EsitoAzione } from '@/components/FormConEsito';
 import type { StatoImporti } from '@/components/FormImporti';
 
-const MESSAGGIO_SEZIONE_NON_ASSEGNABILE = "Scegli una sezione dell'anno scolastico attivo.";
 const MESSAGGIO_SEZIONE_NON_MODIFICABILE = 'Sezione non trovata, o di un anno concluso (sola lettura).';
-
-// I bambini si assegnano solo alle sezioni dell'anno attivo (specs/65).
-async function sezioneDellAnnoAttivo(
-  supabase: Awaited<ReturnType<typeof requireAdmin>>['supabase'],
-  sezioneId: string
-): Promise<boolean> {
-  const { data, error } = await supabase
-    .from('sezioni')
-    .select('id, anni_scolastici!inner(stato)')
-    .eq('id', sezioneId)
-    .eq('anni_scolastici.stato', 'attivo')
-    .maybeSingle();
-  if (error) console.error('Controllo dell\'anno della sezione non riuscito:', error.message);
-  return !!data;
-}
 
 export async function creaSezione(_stato: EsitoAzione, formData: FormData): Promise<EsitoAzione> {
   const { supabase } = await requireAdmin();

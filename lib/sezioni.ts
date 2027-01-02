@@ -1,5 +1,21 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+export const MESSAGGIO_SEZIONE_NON_ASSEGNABILE = "Scegli una sezione dell'anno scolastico attivo.";
+
+// Bambini, maestre e assistenti si assegnano solo alle sezioni dell'anno
+// attivo (specs/65, ANN-05). Se la lettura fallisce la risposta è no.
+// grant-check: authenticated
+export async function sezioneDellAnnoAttivo(supabase: SupabaseClient, sezioneId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('sezioni')
+    .select('id, anni_scolastici!inner(stato)')
+    .eq('id', sezioneId)
+    .eq('anni_scolastici.stato', 'attivo')
+    .maybeSingle();
+  if (error) console.error('Controllo dell\'anno della sezione non riuscito:', error.message);
+  return !!data;
+}
+
 export type SezioneAttiva = { id: string; nome: string };
 
 // Classi rilevanti per l'utente corrente: tutte per l'admin, solo quelle

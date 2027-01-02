@@ -3,6 +3,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { passwordAbbastanzaComplessa, REGOLA_PASSWORD } from '@/lib/password';
 import { requireAdmin } from '@/lib/auth';
+import { MESSAGGIO_SEZIONE_NON_ASSEGNABILE, sezioneDellAnnoAttivo } from '@/lib/sezioni';
 import { revalidatePath } from 'next/cache';
 import type { EsitoAzione } from '@/components/FormConEsito';
 
@@ -189,6 +190,9 @@ export async function assegnaSezione(
 
   if (!maestraId || !sezioneId) {
     return { ok: false, messaggio: 'Scegli sia la maestra che la sezione.' };
+  }
+  if (!(await sezioneDellAnnoAttivo(supabase, sezioneId))) {
+    return { ok: false, messaggio: MESSAGGIO_SEZIONE_NON_ASSEGNABILE };
   }
 
   const { error } = await supabase

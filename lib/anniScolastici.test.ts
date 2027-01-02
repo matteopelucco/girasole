@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   annoDaMostrare,
   proponiAnnoSuccessivo,
+  etichettaSezione,
   sezioniAssegnabili,
   validaNuovoAnno,
   type AnnoScolastico,
@@ -123,5 +124,17 @@ describe('sezioniAssegnabili', () => {
 
   it('tiene anche la sezione attuale del bambino', () => {
     expect(sezioniAssegnabili(sezioni, 'a', '3').map((s) => s.id)).toEqual(['1', '3']);
+  });
+});
+
+describe('etichettaSezione', () => {
+  const anni = [attivo, preparazione];
+
+  it("usa solo il nome per una sezione dell'anno attivo", () => {
+    expect(etichettaSezione({ nome: 'Girasoli', anno_scolastico_id: 'a' }, anni)).toBe('Girasoli');
+  });
+
+  it("aggiunge l'anno per una sezione di un altro anno", () => {
+    expect(etichettaSezione({ nome: 'Girasoli', anno_scolastico_id: 'p' }, anni)).toBe('Girasoli (2027/2028)');
   });
 });

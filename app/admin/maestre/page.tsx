@@ -9,6 +9,7 @@ import { Selezione } from '@/components/ui/selezione';
 import { CampiPasswordConferma } from '@/components/CampiPasswordConferma';
 import { REGOLA_PASSWORD } from '@/lib/password';
 import { requireAdmin } from '@/lib/auth';
+import { etichettaSezione, sezioniAssegnabili } from '@/lib/anniScolastici';
 import { formattaDataOraItaliana } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import {
@@ -32,17 +33,28 @@ export const dynamic = 'force-dynamic';
 export default async function MaestrePage() {
   const { supabase, user, profilo: profiloCorrente } = await requireAdmin();
 
-  const [{ data: profili }, { data: sezioni }, { data: assegnazioni }, { data: profiliOrari }] = await Promise.all([
+  const [
+    { data: profili },
+    { data: sezioni },
+    { data: assegnazioni },
+    { data: profiliOrari },
+    { data: anni },
+  ] = await Promise.all([
     supabase
       .from('profili')
       .select(
         'id, nome, cognome, email, telefono, ruolo, indirizzo_residenza, note, abilitato_ore_lavoro, profilo_orario_id, updated_at'
       )
       .order('cognome'),
-    supabase.from('sezioni').select('id, nome').order('nome'),
+    supabase.from('sezioni').select('id, nome, anno_scolastico_id').order('nome'),
     supabase.from('maestre_sezioni').select('maestra_id, sezione_id'),
     supabase.from('profili_orari').select('id, nome').order('nome'),
+    supabase.from('anni_scolastici').select('id, nome, stato'),
   ]);
+
+  // specs/65 (ANN-05): si assegna solo a sezioni dell'anno attivo.
+  const idAnnoAttivo = anni?.find((anno) => anno.stato === 'attivo')?.id;
+  const sezioniScelta = sezioniAssegnabili(sezioni ?? [], idAnnoAttivo, null);
 
   const staffAssegnabile = profili?.filter((p) => p.ruolo === 'maestra' || p.ruolo === 'assistente') ?? [];
   const sezioniPerMaestra = new Map<string, string[]>();
@@ -284,7 +296,7 @@ export default async function MaestrePage() {
               <option value="" disabled>
                 Sezione
               </option>
-              {sezioni?.map((s) => (
+              {sezioniScelta.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.nome}
                 </option>
@@ -315,7 +327,7 @@ export default async function MaestrePage() {
                   {assegnazioni
                     ?.filter((a) => a.maestra_id === m.id)
                     .map((a) => {
-                      const nomeSezione = sezioni?.find((s) => s.id === a.sezione_id)?.nome;
+                      const sezione = sezioni?.find((s) => s.id === a.sezione_id);
                       return (
                         <FormConEsito key={a.sezione_id} action={rimuoviSezione}>
                           <input type="hidden" name="maestra_id" value={a.maestra_id} />
@@ -326,7 +338,7 @@ export default async function MaestrePage() {
                             className="gap-1 rounded-full border-0 bg-neutral-soft px-2 py-0.5 text-neutral-text hover:bg-stone-200"
                             title="Rimuovi assegnazione"
                           >
-                            {nomeSezione} ✕
+                            {sezione && etichettaSezione(sezione, anni ?? [])} ✕
                           </PulsanteInvio>
                         </FormConEsito>
                       );

@@ -79,8 +79,19 @@ export function annoDaMostrare(
   return anni.find((anno) => anno.id === idRichiesto) ?? anni.find((anno) => anno.stato === 'attivo') ?? null;
 }
 
-// Sezioni che si possono scegliere per un bambino: quelle dell'anno attivo,
-// più quella che ha già (così la sua scheda si salva senza spostarlo).
+// Nome di una sezione, con l'anno accanto se non è quello attivo: lo stesso
+// nome può esistere in anni diversi (ANN-05).
+export function etichettaSezione(
+  sezione: { nome: string; anno_scolastico_id: string },
+  anni: readonly Pick<AnnoScolastico, 'id' | 'nome' | 'stato'>[]
+): string {
+  const anno = anni.find((a) => a.id === sezione.anno_scolastico_id);
+  return !anno || anno.stato === 'attivo' ? sezione.nome : `${sezione.nome} (${anno.nome})`;
+}
+
+// Sezioni che si possono scegliere per un bambino, una maestra o un'assistente:
+// quelle dell'anno attivo, più quella che il bambino ha già (così la sua scheda
+// si salva senza spostarlo).
 export function sezioniAssegnabili<S extends { id: string; anno_scolastico_id: string }>(
   sezioni: readonly S[],
   idAnnoAttivo: string | undefined,

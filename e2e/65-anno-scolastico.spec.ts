@@ -43,10 +43,23 @@ import {
   pulisciAnnoInPreparazione,
   sezioniPerNome,
 } from './pagina-anno-scolastico';
+import { PERCORSO_UTENTI } from './pagina-personale';
 import { formCreaSezione } from './pagina-prezzi';
 
 // La sezione del seed (supabase/seed.sql).
 const SEZIONE_SEED = 'Girasoli';
+
+const ERRORE_SEZIONE_NON_ATTIVA = "Scegli una sezione dell'anno scolastico attivo.";
+
+// La tendina non offre la classe; la aggiungo a mano, come farebbe una
+// richiesta costruita fuori dalla schermata.
+async function forzaSezione(tendina: Locator, nome: string, sezioneId: string): Promise<void> {
+  await expect(tendina.locator('option', { hasText: nome })).toHaveCount(0);
+  await tendina.evaluate((select: HTMLSelectElement, id) => {
+    select.add(new Option('Forzata', id));
+    select.value = id;
+  }, sezioneId);
+}
 
 const classiEBambini = (page: Page) => page.locator('#classi-e-bambini-assegnati');
 
@@ -294,20 +307,11 @@ test.describe('65 — Anno scolastico', () => {
     const sezioneDelBambino = async () =>
       (await db.from('bambini').select('sezione_id').eq('id', bambino.id).single()).data?.sezione_id;
 
-    // La tendina non offre la classe; la aggiungo a mano, come farebbe una
-    // richiesta costruita fuori dalla schermata.
-    const forzaSezione = async (tendina: Locator) => {
-      await expect(tendina.locator('option', { hasText: nome })).toHaveCount(0);
-      await tendina.evaluate((select: HTMLSelectElement, id) => {
-        select.add(new Option('Forzata', id));
-        select.value = id;
-      }, sezioneId);
-    };
-    const rifiutato = () => expect(alertApp(page)).toContainText("Scegli una sezione dell'anno scolastico attivo.");
+    const rifiutato = () => expect(alertApp(page)).toContainText(ERRORE_SEZIONE_NON_ATTIVA);
 
     await test.step('dalla scheda del bambino', async () => {
       await page.goto(`/admin/bambini/${bambino.id}`);
-      await forzaSezione(page.locator('select[name="sezione_id"]'));
+      await forzaSezione(page.locator('select[name="sezione_id"]'), nome, sezioneId);
       await clickEAttendiAzione(page, page.getByRole('button', { name: 'Salva modifiche' }));
       await rifiutato();
       expect(await sezioneDelBambino()).toBe(SEZIONE_FIXTURE_ID);
@@ -321,7 +325,7 @@ test.describe('65 — Anno scolastico', () => {
       await form.getByPlaceholder('Cognome').fill(cognome);
       await form.getByLabel('Data di nascita').fill('2021-01-01');
       await form.getByLabel('Sesso').selectOption('F');
-      await forzaSezione(form.locator('select[name="sezione_id"]'));
+      await forzaSezione(form.locator('select[name="sezione_id"]'), nome, sezioneId);
       await clickEAttendiAzione(page, form.getByRole('button', { name: 'Aggiungi bambino' }));
       await rifiutato();
       const { data } = await db.from('bambini').select('id').eq('cognome', cognome);
@@ -333,10 +337,34 @@ test.describe('65 — Anno scolastico', () => {
       expect(error).toBeNull();
       await page.goto('/admin');
       const riga = page.locator('#bambini-senza-classe li', { hasText: bambino.cognome });
-      await forzaSezione(riga.locator('select[name="sezione_id"]'));
+      await forzaSezione(riga.locator('select[name="sezione_id"]'), nome, sezioneId);
       await clickEAttendiAzione(page, riga.getByRole('button', { name: 'Assegna' }));
       await rifiutato();
       expect(await sezioneDelBambino()).toBeNull();
     });
+  });
+
+  test('ANN-05: una maestra non si assegna a una classe del nuovo anno, nemmeno forzando la richiesta', async ({
+    page,
+    adminDb,
+  }) => {
+    const db = adminDb!;
+    const preparazione = await creaAnnoInPreparazione(db);
+    const nome = nomeSezioneUnico('senza maestre');
+    const sezioneId = await creaSezioneDiAnno(db, preparazione.id, nome);
+
+    await page.goto(PERCORSO_UTENTI);
+    const tendinaSezione = page.locator('select[name="sezione_id"]');
+    await expect(tendinaSezione.locator('option', { hasText: SEZIONE_SEED })).not.toHaveCount(0);
+    await nessunaViolazioneA11yGrave(page);
+
+    await page.locator('select[name="maestra_id"]').selectOption({ index: 1 });
+    await forzaSezione(tendinaSezione, nome, sezioneId);
+    await clickEAttendiAzione(page, page.getByRole('button', { name: 'Assegna', exact: true }));
+    await expect(alertApp(page)).toContainText(ERRORE_SEZIONE_NON_ATTIVA);
+
+    const { data, error } = await db.from('maestre_sezioni').select('maestra_id').eq('sezione_id', sezioneId);
+    expect(error).toBeNull();
+    expect(data).toEqual([]);
   });
 });
