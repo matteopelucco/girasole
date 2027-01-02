@@ -29,7 +29,8 @@ test.describe('57 — Reset giornata', () => {
     page,
   }) => {
     await page.goto('/admin');
-    const menu = page.getByRole('navigation');
+    // Solo il menu: in /admin c'è anche la navigazione tra gli anni (specs/65).
+    const menu = page.getByRole('navigation').filter({ has: page.getByRole('link', { name: 'Impostazioni', exact: true }) });
     const voci = menu.getByRole('link');
     const impostazioni = menu.getByRole('link', { name: 'Impostazioni', exact: true });
     const reset = menu.getByRole('link', { name: 'Reset giornata', exact: true });

@@ -113,15 +113,6 @@ export function rigaSezione(page: Page, nomeSezione: string) {
     .filter({ hasNot: page.locator('select[name="sezione_id"]') });
 }
 
-// Il nome di un anno scolastico compare anche come <option> nel select
-// "Anno scolastico" del form di creazione sezione (specs/04, specs/50):
-// mi limito al <li> dell'elenco "Anni scolastici" (nessun altro <li> in
-// pagina ha questo testo, a differenza delle sezioni — vedi rigaSezione
-// sopra — quindi qui basta il tag).
-export function rigaAnnoScolastico(page: Page, nomeAnno: string) {
-  return page.locator('li').filter({ hasText: nomeAnno });
-}
-
 // Messaggi con role="alert" mostrati dall'app (errori dei form, banner),
 // escluso l'annunciatore di route di Next.js: un <div role="alert"
 // id="__next-route-announcer__"> vuoto che compare dopo una navigazione

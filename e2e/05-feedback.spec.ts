@@ -1,7 +1,6 @@
 // Requisito: specs/05 - feedback.md
 //
-// ATTENZIONE: questi test scrivono davvero in `anni_scolastici`/
-// `sezioni` sul progetto Supabase di test — vedi la nota in
+// ATTENZIONE: questi test scrivono davvero in `sezioni`/`bambini` sul progetto Supabase di test — vedi la nota in
 // 50-amministrazione_base.spec.ts.
 //
 // Lo scenario "errore non gestito puntualmente dalla pagina" (error
@@ -15,13 +14,14 @@
 // applicativo su misura.
 import { test, expect } from '@playwright/test';
 import {
+  formCreaBambino,
   hasCredenziali,
   nessunaViolazioneA11yGrave,
-  rigaAnnoScolastico,
   rigaSezione,
   statoAutenticazione,
   alertApp,
 } from './helpers';
+import { creaSezioneDaForm, pulsanteCreaSezione } from './pagina-anno-scolastico';
 
 test.describe('05 — Feedback sulle azioni', () => {
   test.use({ storageState: statoAutenticazione('admin') });
@@ -49,7 +49,7 @@ test.describe('05 — Feedback sulle azioni', () => {
       await route.continue();
     });
 
-    await page.getByRole('button', { name: 'Crea' }).nth(1).click();
+    await pulsanteCreaSezione(page).click();
 
     const pulsanteInAttesa = page.locator('button[aria-busy="true"]');
     await expect(pulsanteInAttesa).toBeVisible();
@@ -70,14 +70,10 @@ test.describe('05 — Feedback sulle azioni', () => {
 
   test('azione riuscita: solo l\'effetto visibile, nessun banner aggiuntivo', async ({ page }) => {
     await page.goto('/admin');
-    const nome = `Anno Feedback E2E ${Date.now()}`;
-    await page.getByPlaceholder('Nome anno scolastico (es. 2026/2027)').fill(nome);
-    await page.getByRole('button', { name: 'Crea' }).first().click();
+    const nome = `Sezione Riuscita E2E ${Date.now()}`;
+    await creaSezioneDaForm(page, nome);
 
-    // rigaAnnoScolastico (non getByText semplice) perché nome compare
-    // anche come <option> nel select "Anno scolastico" del form
-    // Sezioni (strict mode violation altrimenti).
-    await expect(rigaAnnoScolastico(page, nome)).toBeVisible({ timeout: 20_000 });
+    await expect(rigaSezione(page, nome)).toBeVisible({ timeout: 20_000 });
     await expect(alertApp(page)).toHaveCount(0);
     await nessunaViolazioneA11yGrave(page);
   });
@@ -124,9 +120,9 @@ test.describe('05 — Feedback sulle azioni', () => {
         .forEach((el) => el.removeAttribute('required'));
     });
 
-    await page.getByRole('button', { name: 'Crea' }).first().click();
+    await pulsanteCreaSezione(page).click();
 
-    const banner = page.getByRole('alert').filter({ hasText: "Inserisci un nome per l'anno scolastico." });
+    const banner = page.getByRole('alert').filter({ hasText: 'Inserisci un nome per la sezione.' });
     await expect(banner).toBeVisible({ timeout: 20_000 });
     await nessunaViolazioneA11yGrave(page);
   });
@@ -134,26 +130,26 @@ test.describe('05 — Feedback sulle azioni', () => {
   test('azione fallita per un errore del server: messaggio chiaro + dettaglio tecnico', async ({
     page,
   }) => {
-    const nome = `Anno Duplicato E2E ${Date.now()}`;
+    const cognome = `E2eErroreServer${Date.now()}`;
 
     await page.goto('/admin');
-    await page.getByPlaceholder('Nome anno scolastico (es. 2026/2027)').fill(nome);
-    await page.getByRole('button', { name: 'Crea' }).first().click();
-    // rigaAnnoScolastico (non getByText semplice) perché nome compare
-    // anche come <option> nel select "Anno scolastico" del form
-    // Sezioni (strict mode violation altrimenti).
-    await expect(rigaAnnoScolastico(page, nome)).toBeVisible({ timeout: 20_000 });
+    const form = formCreaBambino(page);
+    await form.getByPlaceholder('Nome', { exact: true }).fill('Errore');
+    await form.getByPlaceholder('Cognome').fill(cognome);
+    await form.getByLabel('Data di nascita').fill('2021-01-01');
+    // Un valore che la tendina non offre: lo rifiuta il vincolo sul sesso di
+    // `bambini` (supabase/migrations/0006_data_types.sql) — un errore reale
+    // del database, non simulato, e non viene creato nulla.
+    await form.getByLabel('Sesso').evaluate((tendina: HTMLSelectElement) => {
+      tendina.add(new Option('Non valido', 'X'));
+      tendina.value = 'X';
+    });
+    await form.getByRole('button', { name: 'Aggiungi bambino' }).click();
 
-    // Ripeto lo stesso nome: viola il vincolo di unicità su
-    // anni_scolastici.nome (supabase/migrations/0006_data_types.sql) —
-    // un errore reale del database, non simulato.
-    await page.getByPlaceholder('Nome anno scolastico (es. 2026/2027)').fill(nome);
-    await page.getByRole('button', { name: 'Crea' }).first().click();
-
-    const banner = page.getByRole('alert').filter({ hasText: "Impossibile creare l'anno scolastico." });
+    const banner = page.getByRole('alert').filter({ hasText: 'Impossibile salvare il bambino.' });
     await expect(banner).toBeVisible({ timeout: 20_000 });
-    // Dettaglio tecnico per il troubleshooting: il messaggio grezzo di
-    // Postgres per la violazione del vincolo di unicità.
-    await expect(banner).toContainText(/duplicate key|unique constraint/i);
+    // Dettaglio tecnico per il troubleshooting: il messaggio grezzo di Postgres.
+    await expect(banner).toContainText(/violates check constraint/i);
+    await expect(page.getByRole('link', { name: new RegExp(cognome) })).toHaveCount(0);
   });
 });

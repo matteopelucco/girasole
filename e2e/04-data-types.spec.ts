@@ -9,11 +9,19 @@ import {
   formCreaBambino,
   hasCredenziali,
   nessunaViolazioneA11yGrave,
-  rigaAnnoScolastico,
   rigaSezione,
   statoAutenticazione,
-  alertApp,
 } from './helpers';
+import {
+  annoAttivo,
+  annoScelto,
+  creaSezioneDaForm,
+  navigazioneAnni,
+  pulsanteCreaSezione,
+  sezioniPerNome,
+} from './pagina-anno-scolastico';
+import { accediComeAdminDb } from './fixture-bambino';
+import { formCreaSezione } from './pagina-prezzi';
 
 test.describe('04 — Tipi di dato ed entità', () => {
   test.use({ storageState: statoAutenticazione('admin') });
@@ -28,36 +36,30 @@ test.describe('04 — Tipi di dato ed entità', () => {
     await nessunaViolazioneA11yGrave(page);
   });
 
-  test('admin crea un anno scolastico, poi lo sceglie per una nuova classe', async ({ page }) => {
-    const nomeAnno = `E2E ${Date.now()}`;
+  // La creazione vera è provata una sola volta, in 65-anno-scolastico.spec.ts
+  // (ANN-02, ANN-03): può esistere un solo anno in preparazione in tutto il
+  // database e i file girano in parallelo. Qui si controlla che l'anno attivo
+  // sia mostrato con il suo stato.
+  test('admin crea un anno scolastico (creazione coperta da ANN-02 e ANN-03)', async ({ page }) => {
+    await page.goto('/admin');
+    await expect(annoScelto(page)).toContainText('Attivo');
+    await expect(navigazioneAnni(page).getByRole('link').first()).toBeVisible();
+  });
+
+  test('admin crea una classe con anno scolastico', async ({ page }) => {
+    const db = await accediComeAdminDb();
+    test.skip(!db, 'richiede le variabili Supabase');
+    const attivo = await annoAttivo(db!);
+    const nomeSezione = `Sezione E2E ${Date.now()}`;
 
     await page.goto('/admin');
-    await page.getByPlaceholder('Nome anno scolastico (es. 2026/2027)').fill(nomeAnno);
-    await page.getByRole('button', { name: 'Crea' }).first().click();
-
-    // Attendo l'esito reale (banner d'errore o l'anno in elenco) prima
-    // di verificare quale dei due è comparso: un permission denied lato
-    // DB su anni_scolastici (bug reale già capitato — vedi
-    // supabase/migrations/0008) mostra qui il banner d'errore invece
-    // che l'anno in lista, con un messaggio più diagnostico di un
-    // semplice timeout su getByText(nomeAnno). Uso rigaAnnoScolastico
-    // (non getByText semplice) perché nomeAnno compare anche come
-    // <option> nel select "Anno scolastico" del form Sezioni appena
-    // sotto (strict mode violation altrimenti).
-    const banner = alertApp(page);
-    const annoInElenco = rigaAnnoScolastico(page, nomeAnno);
-    await expect(banner.or(annoInElenco)).toBeVisible({ timeout: 20_000 });
-    await expect(banner, 'la creazione ha mostrato un errore').toHaveCount(0);
-    await expect(annoInElenco).toBeVisible();
-
-    const nomeSezione = `Sezione E2E ${Date.now()}`;
-    await page.getByPlaceholder('Nome sezione (es. Girasoli)').fill(nomeSezione);
-    // Con un tipo: una sezione senza tipo accende l'allarme prezzi per tutti i test (specs/62).
-    await page.getByLabel('Tipo', { exact: true }).selectOption('materna');
-    await page.locator('select[name="anno_scolastico_id"]').selectOption({ label: nomeAnno });
-    await page.getByRole('button', { name: 'Crea' }).nth(1).click();
+    await expect(annoScelto(page)).toContainText(attivo.nome);
+    // L'anno è quello che sto guardando: non si sceglie.
+    await expect(formCreaSezione(page).locator('select[name="anno_scolastico_id"]')).toHaveCount(0);
+    await creaSezioneDaForm(page, nomeSezione);
 
     await expect(rigaSezione(page, nomeSezione)).toBeVisible({ timeout: 20_000 });
+    expect((await sezioniPerNome(db!, nomeSezione)).map((s) => s.anno_scolastico_id)).toEqual([attivo.id]);
   });
 
   test('admin disattiva e riattiva una classe', async ({ page }) => {
@@ -66,7 +68,7 @@ test.describe('04 — Tipi di dato ed entità', () => {
     await page.getByPlaceholder('Nome sezione (es. Girasoli)').fill(nomeSezione);
     // Con un tipo: una sezione senza tipo accende l'allarme prezzi per tutti i test (specs/62).
     await page.getByLabel('Tipo', { exact: true }).selectOption('materna');
-    await page.getByRole('button', { name: 'Crea' }).nth(1).click();
+    await pulsanteCreaSezione(page).click();
 
     const riga = rigaSezione(page, nomeSezione);
     await expect(riga).toBeVisible({ timeout: 20_000 });
@@ -85,7 +87,7 @@ test.describe('04 — Tipi di dato ed entità', () => {
 
     const cognome = `E2eAlunno${Date.now()}`;
     // { exact: true }: senza, "Nome" combacerebbe anche con "Nome
-    // sezione (es. Girasoli)", "Nome anno scolastico..." e persino
+    // sezione (es. Girasoli)" e persino
     // "Cognome" (contiene "nome" come sottostringa case-insensitive).
     await page.getByPlaceholder('Nome', { exact: true }).fill('Alunno');
     await page.getByPlaceholder('Cognome').fill(cognome);

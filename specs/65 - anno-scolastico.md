@@ -69,6 +69,9 @@ Allora la sezione appartiene all'anno che sta guardando, senza doverlo scegliere
 E lo stesso nome può esistere in anni diversi ("Girasoli" del 2026/2027 e
 "Girasoli" del 2027/2028 sono due classi distinte)
 E l'anno di una sezione non si può cambiare dopo la creazione
+E in `/admin/maestre` maestre e assistenti si assegnano solo alle classi
+dell'anno attivo, anche forzando la richiesta (fino ad ANN-07, che aggiunge
+quelle dell'anno in preparazione)
 
 ## Preparare il nuovo anno
 
